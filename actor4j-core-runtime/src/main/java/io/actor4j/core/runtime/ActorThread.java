@@ -23,7 +23,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.LongAdder;
+import java.util.concurrent.atomic.AtomicLong;
 
 import io.actor4j.core.messages.ActorMessage;
 import io.actor4j.core.runtime.fault.tolerance.FaultTolerance;
@@ -36,7 +36,7 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 	
 	protected Runnable onTermination;
 	
-	protected final LongAdder counter;
+	protected final AtomicLong counter;
 	protected final AtomicBoolean threadLoad;
 	
 	protected final AtomicInteger threadProcessingTimeSampleCount;
@@ -51,7 +51,7 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 		faultToleranceId = UUID.randomUUID();
 		
 		threadLoad = new AtomicBoolean(false);
-		counter = new LongAdder();
+		counter = new AtomicLong(0);
 		
 		threadProcessingTimeSampleCount = new AtomicInteger(0);
 		threadProcessingTimeSamples = new ConcurrentLinkedQueue<>();
@@ -124,7 +124,7 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 					faultToleranceMethod(message, cell);
 			}
 			if (system.getConfig().counterEnabled().get())
-				counter.increment();
+				counter.incrementAndGet();
 			
 			result = true;
 		} 
@@ -184,7 +184,7 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 			onTermination.run(); 
 	}
 	
-	public LongAdder getCounter() {
+	public AtomicLong getCounter() {
 		return counter;
 	}
 
