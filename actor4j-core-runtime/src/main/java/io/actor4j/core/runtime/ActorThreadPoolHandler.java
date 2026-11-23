@@ -34,7 +34,7 @@ public class ActorThreadPoolHandler extends AbstractActorExecutionUnitPoolHandle
 				t.faultToleranceMethod(message, cell);
 			
 			if (system.getConfig().counterEnabled().get())
-				t.counter.incrementAndGet();
+				t.counter.setOpaque(t.counter.getPlain() + 1);
 		}
 		else
 			system.getMessageDispatcher().undelivered(message, message.source(), dest);

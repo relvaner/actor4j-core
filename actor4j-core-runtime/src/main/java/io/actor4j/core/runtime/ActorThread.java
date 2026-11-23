@@ -124,7 +124,7 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 					faultToleranceMethod(message, cell);
 			}
 			if (system.getConfig().counterEnabled().get())
-				counter.incrementAndGet();
+				counter.setOpaque(counter.getPlain() + 1);
 			
 			result = true;
 		} 
@@ -183,13 +183,9 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 		if (onTermination!=null)
 			onTermination.run(); 
 	}
-	
-	public AtomicLong getCounter() {
-		return counter;
-	}
 
 	public long getCount() {
-		return counter.longValue();
+		return counter.getOpaque();
 	}
 	
 	@Override
