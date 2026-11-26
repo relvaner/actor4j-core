@@ -96,6 +96,12 @@ public class BaseActorCell implements InternalActorCell {
 	
 	@ThreadLocalAccess(reason = "Can be overwritten at runtime")
 	protected SupervisorStrategy parentSupervisorStrategy;
+	
+	// the context class loader while the actor runs (pods from jars), null: unchanged
+	protected volatile ClassLoader contextClassLoader;
+	
+	// stopped (cleanUp): late messages go to the redirect (if any), e.g. to the successor on an update
+	protected volatile boolean stopped;
 			
 	public BaseActorCell(InternalActorSystem system, Actor actor) {
 		super();
@@ -129,7 +135,8 @@ public class BaseActorCell implements InternalActorCell {
 		threadId = -1;
 
 //		parent = null;
-		redirect = null;
+		// redirect stays: messages that arrive after the stop go to its successor (e.g. on an update)
+		stopped = true;
 		children.clear();
 
 		active.set(false); // stopped: remaining messages in the queues are no longer processed
@@ -345,6 +352,29 @@ public class BaseActorCell implements InternalActorCell {
 	
 	@Override
 	public void internal_receive(ActorMessage<?> message) {
+		if (stopped) {
+			forwardLate(message);
+			return;
+		}
+		
+		// with the class loader of its pod (e.g. a jar), if it has one
+		ClassLoader loader = contextClassLoader;
+		if (loader==null) {
+			process(message);
+			return;
+		}
+		Thread thread = Thread.currentThread();
+		ClassLoader previous = thread.getContextClassLoader();
+		thread.setContextClassLoader(loader);
+		try {
+			process(message);
+		}
+		finally {
+			thread.setContextClassLoader(previous);
+		}
+	}
+	
+	protected void process(ActorMessage<?> message) {
 		if (!processedDirective(message) && active.get()) {
 			if (behaviourStack.isEmpty())
 				actor.receive(message);
@@ -353,6 +383,26 @@ public class BaseActorCell implements InternalActorCell {
 				behaviour.accept(message);
 			}
 		}
+	}
+	
+	/**
+	 * A message that reached the cell only after its stop (e.g. queued behind the STOP of an update): to the redirect
+	 * instead of discarding it. Not for directives (they belong to this cell) and not without a redirect.
+	 */
+	protected void forwardLate(ActorMessage<?> message) {
+		ActorId dest = redirect;
+		if (dest!=null && !isDirective(message))
+			system.send(message.shallowCopy(dest));
+	}
+	
+	@Override
+	public ClassLoader getContextClassLoader() {
+		return contextClassLoader;
+	}
+	
+	@Override
+	public void setContextClassLoader(ClassLoader contextClassLoader) {
+		this.contextClassLoader = contextClassLoader;
 	}
 	
 	@Override
@@ -455,6 +505,9 @@ public class BaseActorCell implements InternalActorCell {
 	@Override
 	public ActorId internal_addChild(InternalActorCell cell) {
 		cell.setParent(getId());
+		// children of a pod run with its class loader too
+		if (cell.getContextClassLoader()==null)
+			cell.setContextClassLoader(contextClassLoader);
 		children.add(cell.getId());
 		system.internal_addCell(cell);
 		

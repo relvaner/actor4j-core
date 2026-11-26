@@ -468,6 +468,24 @@ public abstract class ActorSystemImpl implements InternalActorRuntimeSystem {
 	}
 	
 	public void internal_preStart(InternalActorCell cell) {
+		// with the class loader of its pod (e.g. a jar), if it has one, like internal_receive
+		ClassLoader loader = cell.getContextClassLoader();
+		if (loader==null) {
+			preStart(cell);
+			return;
+		}
+		Thread thread = Thread.currentThread();
+		ClassLoader previous = thread.getContextClassLoader();
+		thread.setContextClassLoader(loader);
+		try {
+			preStart(cell);
+		}
+		finally {
+			thread.setContextClassLoader(previous);
+		}
+	}
+	
+	protected void preStart(InternalActorCell cell) {
 		try {
 			cell.preStart();
 		}
@@ -563,6 +581,7 @@ public abstract class ActorSystemImpl implements InternalActorRuntimeSystem {
 	public ActorId addPodActor(PodActorFactory factory, PodContext context) {
 		InternalPodActorCell cell = (InternalPodActorCell)generateCell(factory.create());
 		cell.setContext(context);
+		cell.setContextClassLoader(context.classLoader()); // before preStart (in user_addCell)
 		setPodDomain(cell.getId(), context.domain());
 		cell.setFactory(factory);
 		
@@ -629,11 +648,14 @@ public abstract class ActorSystemImpl implements InternalActorRuntimeSystem {
 			newActors.addAll(addActor(factory, instances-1));
 			
 			// without interruption: new messages only reach the new actors, the old ones still process the ones
-			// already sent to them (STOP comes after them)
+			// already sent to them (STOP comes after them), late ones (alias resolved before, delivered after the
+			// STOP) go to the new actors (redirect, set before the STOP: directives are not redirected)
 			setAlias(newActors, alias);
 			if (oldActors.size()>0) {
-				for (ActorId id : oldActors)
-					removeAlias(id);
+				for (int i=0; i<oldActors.size(); i++) {
+					removeAlias(oldActors.get(i));
+					((InternalActorCell)oldActors.get(i)).setRedirect(newActors.get(i % newActors.size()));
+				}
 				broadcast(ActorMessage.create(null, Actor.STOP, SYSTEM_ID, null), new ActorGroupSet(oldActors));
 			}
 			result = true;

@@ -45,6 +45,10 @@ public interface InternalActorCell extends ActorCell {
 	public boolean isRootInSystem();
 	
 	public void internal_receive(ActorMessage<?> message);
+	
+	/** The context class loader while the actor runs (e.g. the one of its pod jar), null: unchanged. */
+	public ClassLoader getContextClassLoader();
+	public void setContextClassLoader(ClassLoader contextClassLoader);
 	public void become(Consumer<ActorMessage<?>> behaviour);
 	
 	public void unsafe_send(ActorMessage<?> message);

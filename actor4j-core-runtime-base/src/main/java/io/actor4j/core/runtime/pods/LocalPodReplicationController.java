@@ -33,6 +33,7 @@ import io.actor4j.core.id.ActorId;
 import io.actor4j.core.messages.ActorMessage;
 import io.actor4j.core.pods.PodConfiguration;
 import io.actor4j.core.pods.PodFactory;
+import io.actor4j.core.runtime.InternalActorCell;
 import io.actor4j.core.runtime.InternalActorSystem;
 import io.actor4j.core.runtime.InternalPodActorCell;
 import io.actor4j.core.runtime.factory.DefaultFactoryRegistry;
@@ -294,7 +295,7 @@ public class LocalPodReplicationController implements PodReplicationController {
 				}
 			
 			if (oldPods.size()>0)
-				stopOutdated(domain, oldPods);
+				stopOutdated(domain, oldPods, List.copyOf(podIds(domain)));
 		}
 		finally {
 			lock.unlock();
@@ -306,7 +307,7 @@ public class LocalPodReplicationController implements PodReplicationController {
 		Set<ActorId> newPods = podIds(domain);
 		system.getPodDomains().remove(domain);
 		if (!newPods.isEmpty())
-			stopOutdated(domain, new ActorGroupSet(newPods));
+			stopOutdated(domain, new ActorGroupSet(newPods), List.copyOf(oldPods));
 		
 		for (ActorId id : oldPods)
 			system.getPodDomains().computeIfAbsent(domain, k -> new ConcurrentLinkedQueue<>()).add(id);
@@ -320,15 +321,29 @@ public class LocalPodReplicationController implements PodReplicationController {
 			registry.unregister(domain);
 	}
 	
+	protected void stopOutdated(String domain, ActorGroup oldPods) {
+		stopOutdated(domain, oldPods, List.of());
+	}
+	
 	/**
 	 * Without interruption: the new pods are already reachable via their alias (preStart runs on deployment), the
 	 * old ones are removed from the alias first and then stopped. So new messages only reach the new pods, the old
 	 * ones still process the messages already sent to them (STOP comes after them).
+	 * <p>
+	 * Messages that arrive late (a sender that resolved the alias before, but delivers only after the STOP) go to the
+	 * successors (round robin): the redirect is set before the STOP, directives are not redirected (the STOP still
+	 * reaches the old pod), and a stopped cell forwards the messages queued behind its STOP to its redirect.
+	 * 
+	 * @param successors the pods that take over (the new ones on an update, the old ones on a rollback), empty: none
 	 */
-	protected void stopOutdated(String domain, ActorGroup oldPods) {
+	protected void stopOutdated(String domain, ActorGroup oldPods, List<ActorId> successors) {
 		systemLogger().log(INFO, String.format("[REPLICATION] Outdated PodActor(s) (%s, %s) stopping", domain, oldPods));
-		for (ActorId id : oldPods)
+		int i = 0;
+		for (ActorId id : oldPods) {
 			system.removeAlias(id);
+			if (!successors.isEmpty())
+				((InternalActorCell)id).setRedirect(successors.get(i++ % successors.size()));
+		}
 		system.broadcast(ActorMessage.create(null, STOP, system.SYSTEM_ID(), null), oldPods);
 	}
 	

@@ -48,7 +48,8 @@ public class LocalPodDeployment {
 							false,
 							null,
 							primaryReplica,
-							hasPrimaryReplica
+							hasPrimaryReplica,
+							pod.getClass().getClassLoader() // context class loader of its actors (e.g. of a pod jar)
 						));
 				if (i==0)
 					primaryReplica = false;
@@ -76,7 +77,8 @@ public class LocalPodDeployment {
 							false,
 							null,
 							false,
-							hasPrimaryReplica
+							hasPrimaryReplica,
+							pod.getClass().getClassLoader() // context class loader of its actors (e.g. of a pod jar)
 						));
 				systemLogger().log(INFO, String.format("[REPLICATION] Pod (%s, %s) deployed", domain, pod.getClass().getName()));
 			}			
@@ -93,7 +95,8 @@ public class LocalPodDeployment {
 							true,
 							shardId,
 							false,
-							hasPrimaryReplica
+							hasPrimaryReplica,
+							pod.getClass().getClassLoader() // context class loader of its actors (e.g. of a pod jar)
 						));
 				systemLogger().log(INFO, String.format("[REPLICATION] Pod-Shard (%s, %s, SECONDARY, %s) deployed", domain, pod.getClass().getName(), shardId));
 			}			
@@ -112,7 +115,8 @@ public class LocalPodDeployment {
 								true,
 								primaryShardIds.get(i),
 								true,
-								hasPrimaryReplica
+								hasPrimaryReplica,
+								pod.getClass().getClassLoader() // context class loader of its actors (e.g. of a pod jar)
 							));
 					systemLogger().log(INFO, String.format("[SHARDING] Pod-Shard (%s, %s, PRIMARY, %s) deployed", podConfiguration.domain(), pod.getClass().getName(), primaryShardIds.get(i)));
 				}
@@ -129,7 +133,8 @@ public class LocalPodDeployment {
 										true,
 										secondaryShardIds.get(i),
 										false,
-										hasPrimaryReplica
+										hasPrimaryReplica,
+										pod.getClass().getClassLoader() // context class loader of its actors (e.g. of a pod jar)
 									));
 							systemLogger().log(INFO, String.format("[REPLICATION] Pod-Shard (%s, %s, SECONDARY, %s) deployed", podConfiguration.domain(), pod.getClass().getName(), secondaryShardIds.get(i)));
 						}

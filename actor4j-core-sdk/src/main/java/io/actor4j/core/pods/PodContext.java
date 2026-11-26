@@ -17,8 +17,12 @@ package io.actor4j.core.pods;
 
 import java.util.function.Function;
 
+/**
+ * @param classLoader the class loader of the pod (e.g. of its jar): the context class loader while its actors run,
+ * null: unchanged
+ */
 public record PodContext(String domain, boolean isShard, String shardId, boolean primaryReplica,
-	Function<String, Boolean> function) {
+	Function<String, Boolean> function, ClassLoader classLoader) {
 
 	/**
 	 * Exists on this actor system a running primary replica of this pod?

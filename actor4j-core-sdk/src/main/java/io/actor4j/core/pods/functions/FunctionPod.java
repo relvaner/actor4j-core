@@ -31,12 +31,13 @@ public abstract class FunctionPod extends ActorPod {
 			
 			@Override
 			public void preStart() {
+				// ready first, then reachable via the alias (preStart may run on another thread than receive)
+				register();
+				
 				if (getContext().isShard())
 					setAlias(domain()+getContext().shardId());
 				else
 					setAlias(domain());
-				
-				register();
 			}
 			
 			@Override

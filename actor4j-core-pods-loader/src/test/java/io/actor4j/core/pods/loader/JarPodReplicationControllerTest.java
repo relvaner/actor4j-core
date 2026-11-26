@@ -50,7 +50,7 @@ public class JarPodReplicationControllerTest {
 	@ClassRule
 	public static final TemporaryFolder folder = new TemporaryFolder();
 
-	static Path v1, v2, other, privateConstructor, missingClass, failing, work;
+	static Path v1, v2, other, privateConstructor, missingClass, failing, context, work;
 
 	protected ActorSystem system;
 	protected JarPodReplicationController controller;
@@ -96,6 +96,32 @@ public class JarPodReplicationControllerTest {
 				}
 			}
 			"""), "example/pod/Missing.class");
+		// reports whether its classes are visible via the context class loader (in preStart and in receive)
+		context = PodJars.build(dir, "context", Map.of("example/pod/ContextPod.java", """
+			package example.pod;
+			public class ContextPod extends io.actor4j.core.pods.functions.FunctionPod {
+				static boolean visible() {
+					try {
+						Class.forName("example.pod.ContextPod", false, Thread.currentThread().getContextClassLoader());
+						return true;
+					}
+					catch (ClassNotFoundException e) {
+						return false;
+					}
+				}
+				public io.actor4j.core.pods.functions.PodFunction createFunction(io.actor4j.core.actors.ActorRef host, io.actor4j.core.pods.PodContext context) {
+					boolean inPreStart = visible(); // createFunction is called in preStart
+					return new io.actor4j.core.pods.functions.PodFunction(host, context) {
+						public io.actor4j.core.utils.Reply handle(io.actor4j.core.messages.ActorMessage<?> message, java.util.UUID interaction, boolean replyAllowed) {
+							return io.actor4j.core.utils.Reply.of("preStart="+inPreStart+",receive="+visible(), 42);
+						}
+					};
+				}
+				public String domain() {
+					return "context";
+				}
+			}
+			"""), null);
 		// a factory that fails from the third pod on (the first one is the probe)
 		failing = PodJars.build(dir, "failing", Map.of("example/pod/FailingFactory.java", """
 			package example.pod;
@@ -361,6 +387,21 @@ public class JarPodReplicationControllerTest {
 		replies.clear();
 		assertEquals(1, pods("greeting"));
 		assertTrue(request("greeting").startsWith("v1:"));
+	}
+
+	@Test(timeout=10000)
+	public void test_context_class_loader() throws Exception {
+		// deployed before the start (preStart on start) and after it (preStart on deployment)
+		system.deployPods(context.toFile(), new PodConfiguration("context", "example.pod.ContextPod"));
+		system.start();
+		assertEquals("preStart=true,receive=true", request("context"));
+		controller.undeployPods("context");
+		await(() -> pods("context")==0 && controller.retired().isEmpty());
+		system.deployPods(context.toFile(), new PodConfiguration("context", "example.pod.ContextPod"));
+		assertEquals("preStart=true,receive=true", request("context"));
+
+		// the thread is not changed for others: the class is not visible outside of the pod
+		assertThrows(ClassNotFoundException.class, () -> Class.forName("example.pod.ContextPod", false, Thread.currentThread().getContextClassLoader()));
 	}
 
 	@Test
