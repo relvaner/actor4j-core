@@ -31,9 +31,10 @@ public abstract class DefaultShardPodActor extends PodActor {
 	
 	@Override
 	public void preStart() {
+		// the handler first: the shard proxy forwards to it as soon as it is reachable via its alias
+		handlerPodActor = addChild(() -> handlerPodActorFactory.create(groupId, getContext()));
 		if (getContext().isShard())
 			shardProxyPodActor = addChild(() -> shardProxyPodActorFactory.create(groupId, getContext()));
-		handlerPodActor = addChild(() -> handlerPodActorFactory.create(groupId, getContext()));
 		
 		register();
 	}

@@ -38,10 +38,11 @@ public abstract class ShardProxyPodActor extends PodChildActor implements Shard 
 	
 	@Override
 	public void preStart() {
-		setAlias(alias, false);
-		
+		// ready first (receive needs shardCount), then reachable via the alias (preStart may run on another thread)
 		Map<String, PodReplicationTuple> podReplicationMap = ((InternalActorSystem)getSystem()).getPodReplicationController().getPodReplicationMap();
 		shardCount = podReplicationMap.get(context.domain()).podSystemConfiguration().currentShardCount(); 
+		
+		setAlias(alias, false);
 	}
 
 	@Override
