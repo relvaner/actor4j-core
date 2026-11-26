@@ -147,13 +147,14 @@
 	<modules>
 		<module>actor4j-core-sdk</module>
 		<module>actor4j-core-jctools</module>
+		<module>actor4j-core-affinity</module>
 		<module>actor4j-core-runtime-base</module>
 		<module>actor4j-core-runtime</module>
 		<module>actor4j-core-runtime-extended</module>
 		<module>actor4j-core-runtime-classic</module>
 		<module>actor4j-core-runtime-loom</module>
 		<module>actor4j-core-runtime-hybrid</module>
-		<module>actor4j-core-affinity</module>
+		<module>actor4j-core-pods-loader</module>
 		<module>actor4j-core-tck</module>
 	</modules>
 

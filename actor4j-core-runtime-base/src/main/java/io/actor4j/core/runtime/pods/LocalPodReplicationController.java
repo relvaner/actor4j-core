@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 
@@ -35,6 +36,7 @@ import io.actor4j.core.pods.PodFactory;
 import io.actor4j.core.runtime.InternalActorSystem;
 import io.actor4j.core.runtime.InternalPodActorCell;
 import io.actor4j.core.runtime.factory.DefaultFactoryRegistry;
+import io.actor4j.core.runtime.factory.Factory;
 import io.actor4j.core.utils.ActorGroup;
 import io.actor4j.core.utils.ActorGroupSet;
 
@@ -277,9 +279,19 @@ public class LocalPodReplicationController implements PodReplicationController {
 				}
 				system.getPodDomains().remove(domain);
 			}
+			PodReplicationTuple oldTuple = podReplicationMap.get(domain);
+			Factory<?> oldFactory = registry.getFactory(domain);
 
 			if (deployPods!=null)
-				deployPods.apply();
+				try {
+					deployPods.apply();
+				}
+				catch (RuntimeException e) {
+					// e.g. a pod can not be created: the old pods keep running, as before the update
+					systemLogger().log(ERROR, String.format("[REPLICATION] Domain '%s' not updated, outdated pods keep running (%s)", domain, e));
+					rollback(domain, oldPods, oldTuple, oldFactory);
+					return;
+				}
 			
 			if (oldPods.size()>0)
 				stopOutdated(domain, oldPods);
@@ -287,6 +299,25 @@ public class LocalPodReplicationController implements PodReplicationController {
 		finally {
 			lock.unlock();
 		}
+	}
+	
+	/** Undoes a failed update: stops the new pods deployed so far, restores the old pods, configuration and factory. */
+	protected void rollback(String domain, ActorGroup oldPods, PodReplicationTuple oldTuple, Factory<?> oldFactory) {
+		Set<ActorId> newPods = podIds(domain);
+		system.getPodDomains().remove(domain);
+		if (!newPods.isEmpty())
+			stopOutdated(domain, new ActorGroupSet(newPods));
+		
+		for (ActorId id : oldPods)
+			system.getPodDomains().computeIfAbsent(domain, k -> new ConcurrentLinkedQueue<>()).add(id);
+		if (oldTuple!=null)
+			podReplicationMap.put(domain, oldTuple);
+		else
+			podReplicationMap.remove(domain);
+		if (oldFactory!=null)
+			registry.register(domain, oldFactory);
+		else
+			registry.unregister(domain);
 	}
 	
 	/**
