@@ -39,7 +39,4 @@ public interface XActorSystem extends ActorSystem {
 	}
 	
 	public boolean setConfig(XActorSystemConfig config);
-	
-//	public List<ActorId> addActor(int instances, Class<? extends Actor> clazz, Object... args) throws ActorInitializationException;
-//	public ActorId addActor(Class<? extends Actor> clazz, Object... args) throws ActorInitializationException;
 }
