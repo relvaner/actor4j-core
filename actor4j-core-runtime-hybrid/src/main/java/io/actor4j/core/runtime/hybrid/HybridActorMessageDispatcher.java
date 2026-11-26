@@ -45,7 +45,7 @@ public class HybridActorMessageDispatcher extends DefaultActorMessageDispatcher 
 			if (dest==null)
 				dest = system.ALIAS_ID();
 		}
-		ActorId redirect = dest!=null ? dest.redirectId() : null;
+		ActorId redirect = dest!=null ? redirectOf(message, dest) : null;
 
 		return redirect!=null ? redirect : dest;
 	}

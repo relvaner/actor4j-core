@@ -18,6 +18,8 @@ package io.actor4j.core.runtime;
 import io.actor4j.core.id.ActorId;
 import io.actor4j.core.messages.ActorMessage;
 
+import static io.actor4j.core.utils.ActorUtils.isDirective;
+
 public abstract class ActorMessageDispatcher {
 	protected final InternalActorSystem system;
 	
@@ -29,6 +31,15 @@ public abstract class ActorMessageDispatcher {
 	
 	public ActorId ALIAS_ID() {
 		return system.ALIAS_ID();
+	}
+	
+	/**
+	 * The redirect of the destination, null: none. Directives to a cell (STOP, RESTART, ...) are never redirected:
+	 * they belong to this cell (e.g. the STOP of an update while late messages already go to the successor). Ids
+	 * that are no cell (embedded actors) keep their redirect to the host for directives too.
+	 */
+	public static ActorId redirectOf(ActorMessage<?> message, ActorId dest) {
+		return isDirective(message) && dest instanceof InternalActorCell ? null : dest.redirectId();
 	}
 	
 	public void unsafe_post(ActorMessage<?> message, ActorId source) {

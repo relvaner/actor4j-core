@@ -87,7 +87,7 @@ public class DefaultActorMessageDispatcher extends BaseActorMessageDispatcher {
 				dest = system.ALIAS_ID();
 		}
 		
-		ActorId redirect = dest.redirectId();
+		ActorId redirect = redirectOf(message, dest);
 		if (redirect!=null) 
 			dest = redirect;
 		
@@ -111,7 +111,7 @@ public class DefaultActorMessageDispatcher extends BaseActorMessageDispatcher {
 				dest = system.ALIAS_ID();
 		}
 		
-		ActorId redirect = dest.redirectId();
+		ActorId redirect = redirectOf(message, dest);
 		if (redirect!=null) 
 			dest = redirect;
 		
@@ -138,7 +138,7 @@ public class DefaultActorMessageDispatcher extends BaseActorMessageDispatcher {
 		
 		ActorId dest = message.dest();
 		
-		ActorId redirect = dest.redirectId();
+		ActorId redirect = redirectOf(message, dest);
 		if (redirect!=null) 
 			dest = redirect;
 
@@ -178,7 +178,7 @@ public class DefaultActorMessageDispatcher extends BaseActorMessageDispatcher {
 		
 		ActorId dest = message.dest();
 		
-		ActorId redirect = dest.redirectId();
+		ActorId redirect = redirectOf(message, dest);
 		if (redirect!=null) 
 			dest = redirect;
 
@@ -218,7 +218,7 @@ public class DefaultActorMessageDispatcher extends BaseActorMessageDispatcher {
 		
 		ActorId dest = message.dest();
 		
-		ActorId redirect = dest.redirectId();
+		ActorId redirect = redirectOf(message, dest);
 		if (redirect!=null) 
 			dest = redirect;
 
