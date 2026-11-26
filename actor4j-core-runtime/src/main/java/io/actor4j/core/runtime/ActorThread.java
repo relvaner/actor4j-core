@@ -36,6 +36,10 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 	
 	protected Runnable onTermination;
 	
+	// position in the thread pool for ActorThreadAffinity (set by ActorThreadPool before start)
+	protected int affinityIndex;
+	protected int affinityThreads = 1;
+	
 	protected final AtomicLong counter;
 	protected final AtomicBoolean threadLoad;
 	
@@ -148,6 +152,40 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 		
 	@Override
 	public void run() {
+		final AutoCloseable pinning = acquireAffinity();
+		try {
+			runLoop();
+		}
+		finally {
+			releaseAffinity(pinning);
+		}
+		
+		if (onTermination!=null)
+			onTermination.run(); 
+	}
+	
+	// pinning is optional: without a CPU the thread runs unpinned
+	protected AutoCloseable acquireAffinity() {
+		try {
+			return system.getConfig().threadAffinity().acquire(affinityIndex, affinityThreads);
+		}
+		catch (Exception | LinkageError e) {
+			ActorThreadAffinityWarnings.failed("not pinned", this, e);
+			return null;
+		}
+	}
+	
+	protected void releaseAffinity(AutoCloseable pinning) {
+		if (pinning!=null)
+			try {
+				pinning.close();
+			}
+			catch (Exception e) {
+				ActorThreadAffinityWarnings.failed("not released", this, e);
+			}
+	}
+	
+	protected void runLoop() {
 		int retries = 0;
 		final int maxRetries = system.getConfig().maxThreadRetries();
 		
@@ -179,9 +217,6 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 			
 			retries++;
 		}
-		
-		if (onTermination!=null)
-			onTermination.run(); 
 	}
 
 	public long getCount() {

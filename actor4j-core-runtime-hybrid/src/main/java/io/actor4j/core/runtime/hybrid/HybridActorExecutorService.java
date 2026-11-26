@@ -22,6 +22,7 @@ import java.util.function.Function;
 import io.actor4j.core.config.HybridActorSystemConfig;
 import io.actor4j.core.runtime.ActorExecutionUnitPool;
 import io.actor4j.core.runtime.ActorThread;
+import io.actor4j.core.runtime.ActorThreadAffinity;
 import io.actor4j.core.runtime.ActorThreadPool;
 import io.actor4j.core.runtime.DefaultActorExecutorService;
 import io.actor4j.core.runtime.DefaultInternalActorRuntimeSystem;
@@ -62,6 +63,14 @@ public class HybridActorExecutorService extends DefaultActorExecutorService impl
 		return HybridActorSystemConfig.threadBoundThreads(system.getConfig());
 	}
 
+	// the workers of the shared pool: pooledThreadAffinity, DEFAULT: the cores threadAffinity does not use, NONE: not pinned
+	public ActorThreadAffinity pooledThreadAffinity() {
+		ActorThreadAffinity pooled = system.getConfig().pooledThreadAffinity();
+		if (pooled==ActorThreadAffinity.DEFAULT)
+			pooled = system.getConfig().threadAffinity().remaining(threadBoundThreads());
+		return pooled;
+	}
+
 	@Override
 	protected int watchedExecutionUnits() {
 		return threadBoundThreads(); // the shared pool is not watched
@@ -69,7 +78,7 @@ public class HybridActorExecutorService extends DefaultActorExecutorService impl
 	
 	@Override
 	public ActorExecutionUnitPool<ActorThread> createExecutionUnitPool() {
-		classicRunnablePool = new ActorRunnablePool(system, pooledThreads());
+		classicRunnablePool = new ActorRunnablePool(system, pooledThreads(), pooledThreadAffinity());
 		
 		return new ActorThreadPool((DefaultInternalActorRuntimeSystem)system, threadBoundThreads());
 	}

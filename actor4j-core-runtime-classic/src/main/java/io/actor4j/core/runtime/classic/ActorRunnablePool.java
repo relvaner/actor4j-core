@@ -31,6 +31,7 @@ import java.util.stream.Collectors;
 
 import io.actor4j.core.runtime.AbstractActorExecutionUnitPool;
 import io.actor4j.core.runtime.ActorSystemError;
+import io.actor4j.core.runtime.ActorThreadAffinity;
 import io.actor4j.core.runtime.InternalActorRuntimeSystem;
 import io.actor4j.core.runtime.classic.utils.ClassicForkJoinPool;
 import io.actor4j.core.runtime.classic.utils.ClassicForkJoinWorkerThread;
@@ -48,17 +49,24 @@ public class ActorRunnablePool extends AbstractActorExecutionUnitPool<ActorRunna
 		this(system, system.getConfig().parallelism()*system.getConfig().parallelismFactor());
 	}
 	
-	// poolSize: e.g. a smaller pool next to the thread pool of the default runtime (hybrid runtime)
+	// poolSize: e.g. a smaller pool next to the thread pool of the default runtime (hybrid runtime), the workers are
+	// pinned with threadAffinity (classic runtime), other pools pass their affinity with the next constructor
 	public ActorRunnablePool(InternalActorRuntimeSystem system, int poolSize) {
+		this(system, poolSize, system.getConfig().threadAffinity());
+	}
+
+	// affinity: pins the workers (classic runtime: threadAffinity, hybrid runtime: pooledThreadAffinity)
+	public ActorRunnablePool(InternalActorRuntimeSystem system, int poolSize, ActorThreadAffinity affinity) {
 		super(system, null);
-		
+
 		metricsMap = new ConcurrentHashMap<>();
-		
+
+		final ClassicForkJoinWorkerThread.Slots slots = new ClassicForkJoinWorkerThread.Slots();
 		executorService = new ClassicForkJoinPool(poolSize,
 			new ForkJoinWorkerThreadFactory() {
 				@Override
 				public ForkJoinWorkerThread newThread(ForkJoinPool pool) {
-					return new ClassicForkJoinWorkerThread(pool, metricsMap);
+					return new ClassicForkJoinWorkerThread(pool, metricsMap, affinity, slots, poolSize);
 				}
 			});
 		

@@ -42,6 +42,8 @@ public class ActorThreadPool extends AbstractActorExecutionUnitPool<ActorThread>
 		for (int i=0; i<threads; i++) {
 			try {
 				ActorThread t = defaultActorThreadFactory.newThread(system);
+				t.affinityIndex = i;
+				t.affinityThreads = threads;
 				t.onTermination = new Runnable() {
 					@Override
 					public void run() {

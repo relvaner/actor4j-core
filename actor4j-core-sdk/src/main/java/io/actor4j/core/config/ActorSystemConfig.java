@@ -15,12 +15,14 @@
  */
 package io.actor4j.core.config;
 
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.actor4j.core.persistence.drivers.PersistenceDriver;
 import io.actor4j.core.pods.api.Caching;
 import io.actor4j.core.pods.api.Database;
 import io.actor4j.core.pods.api.Host;
+import io.actor4j.core.runtime.ActorThreadAffinity;
 import io.actor4j.core.runtime.ActorThreadMode;
 
 public class ActorSystemConfig {
@@ -41,6 +43,9 @@ public class ActorSystemConfig {
 	private final long sleepTime;
 
 	private final int maxThreadRetries;
+	private final ActorThreadAffinity threadAffinity;
+	// the workers of the shared ForkJoin pool (hybrid runtime), DEFAULT: the cores not used by threadAffinity, NONE: not pinned
+	private final ActorThreadAffinity pooledThreadAffinity;
 	private final int maxResourceThreads;
 	private final int timerThreads;
 	private final boolean virtualResourceThreads;
@@ -125,6 +130,14 @@ public class ActorSystemConfig {
 
 	public int maxThreadRetries() {
 		return maxThreadRetries;
+	}
+	
+	public ActorThreadAffinity threadAffinity() {
+		return threadAffinity;
+	}
+
+	public ActorThreadAffinity pooledThreadAffinity() {
+		return pooledThreadAffinity;
 	}
 	
 	public int maxResourceThreads() {
@@ -241,6 +254,8 @@ public class ActorSystemConfig {
 		protected long sleepTime;
 		
 		protected int maxThreadRetries;
+		protected ActorThreadAffinity threadAffinity;
+		protected ActorThreadAffinity pooledThreadAffinity;
 		protected int maxResourceThreads;
 		protected int timerThreads;
 		protected boolean virtualResourceThreads;
@@ -299,6 +314,8 @@ public class ActorSystemConfig {
 			sleepTime = 25;
 			
 			maxThreadRetries = 3;
+			threadAffinity = ActorThreadAffinity.NONE;
+			pooledThreadAffinity = ActorThreadAffinity.DEFAULT;
 			maxResourceThreads = 200;
 			
 			awaitTerminationTimeout = 2_000;
@@ -343,6 +360,8 @@ public class ActorSystemConfig {
 			this.threadMode = config.threadMode();
 			this.sleepTime = config.sleepTime();
 			this.maxThreadRetries =  config.maxThreadRetries();
+			this.threadAffinity = config.threadAffinity();
+			this.pooledThreadAffinity = config.pooledThreadAffinity();
 			this.maxResourceThreads = config.maxResourceThreads();
 			this.timerThreads = config.timerThreads();
 			this.virtualResourceThreads = config.virtualResourceThreads();
@@ -462,6 +481,22 @@ public class ActorSystemConfig {
 		
 		public Builder<T> maxThreadRetries(int maxThreadRetries) {
 			this.maxThreadRetries = requirePositive(maxThreadRetries, "maxThreadRetries");
+
+			return this;
+		}
+		
+		// pins the actor threads to CPUs, e.g. with OpenHftThreadAffinity of actor4j-core-affinity (ActorThreadAffinity.NONE: no pinning)
+		public Builder<T> threadAffinity(ActorThreadAffinity threadAffinity) {
+			this.threadAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
+
+			return this;
+		}
+
+		// pins the workers of the shared ForkJoin pool of the hybrid runtime: ActorThreadAffinity.DEFAULT (default) the cores not
+		// used by threadAffinity, NONE not pinned, e.g. ThreadAffinity.set("cache") (a 1:1 mode like core would start the
+		// same plan as threadAffinity and share its first CPUs)
+		public Builder<T> pooledThreadAffinity(ActorThreadAffinity pooledThreadAffinity) {
+			this.pooledThreadAffinity = Objects.requireNonNull(pooledThreadAffinity, "pooledThreadAffinity");
 
 			return this;
 		}
@@ -623,6 +658,8 @@ public class ActorSystemConfig {
 		this.threadMode = builder.threadMode;
 		this.sleepTime = builder.sleepTime;
 		this.maxThreadRetries = builder.maxThreadRetries;
+		this.threadAffinity = builder.threadAffinity;
+		this.pooledThreadAffinity = builder.pooledThreadAffinity;
 		this.maxResourceThreads = builder.maxResourceThreads;
 		this.timerThreads = builder.timerThreads>0 ? builder.timerThreads : Math.max(1, builder.parallelism/4);
 		this.virtualResourceThreads = builder.virtualResourceThreads;

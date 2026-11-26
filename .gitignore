@@ -109,3 +109,4 @@ nb-configuration.xml
 *.flattened-pom.xml
 
 settings.xml
+/analyzer.json
