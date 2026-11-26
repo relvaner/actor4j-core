@@ -236,17 +236,24 @@ public class LocalPodReplicationController implements PodReplicationController {
 	}
 
 	/**
-	 * The version number of the configuration (optional, see {@link ActorVersionNumber}): an update with a version
-	 * number is only carried out if it is higher than the one of the running pods. Without a version number (new or
-	 * running) always, as before.
+	 * The version number of the configuration (optional, see {@link ActorVersionNumber}), the same rules as for
+	 * actors:
+	 * <ul>
+	 * <li>running pods without a version number: always (a new one with a version number starts the versioning)</li>
+	 * <li>running pods with a version number: only with a higher version number</li>
+	 * </ul>
 	 */
 	protected boolean isHigherVersion(PodConfiguration podConfiguration) {
 		PodReplicationTuple tuple = podReplicationMap.get(podConfiguration.domain());
 		String oldVersionNumber = tuple!=null ? tuple.podConfiguration().versionNumber() : null;
 		String newVersionNumber = podConfiguration.versionNumber();
-		if (oldVersionNumber==null || newVersionNumber==null)
+		if (oldVersionNumber==null)
 			return true;
 
+		if (newVersionNumber==null) {
+			systemLogger().log(WARN, String.format("[REPLICATION] Domain '%s' not updated: no version number (running: %s)", podConfiguration.domain(), oldVersionNumber));
+			return false;
+		}
 		boolean result = ActorVersionNumber.isHigher(newVersionNumber, oldVersionNumber);
 		if (!result)
 			systemLogger().log(WARN, String.format("[REPLICATION] Domain '%s' not updated: version %s not higher than %s", podConfiguration.domain(), newVersionNumber, oldVersionNumber));

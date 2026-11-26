@@ -57,6 +57,10 @@ public interface ActorSystem {
 	public void undeployActor(ActorId id);
 	public void undeployActors(String alias);
 	
+	// replaces the actors of the alias by new ones (optionally versioned, see ActorVersionNumber), false if not updated
+	public boolean updateActors(String alias, ActorFactory factory);
+	public boolean updateActors(String alias, ActorFactory factory, int instances);
+	
 	public void deployPods(File jarFile, PodConfiguration podConfiguration);
 	public void deployPods(PodFactory factory, PodConfiguration podConfiguration);
 

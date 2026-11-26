@@ -57,6 +57,7 @@ import io.actor4j.core.runtime.InternalActorSystem;
 import io.actor4j.core.runtime.config.ActorRuntimeConfig;
 import io.actor4j.core.runtime.config.InternalServerCallback;
 import io.actor4j.core.runtime.config.InternalServerRequest;
+import io.actor4j.core.runtime.pods.PodReplicationController;
 import io.actor4j.core.utils.ActorGroupSet;
 
 import static io.actor4j.core.logging.ActorLogger.*;
@@ -291,6 +292,45 @@ public class PodFeature {
 	}
 	
 	//----------------------------------------------------------------------------------------------------------------------------------------------
+
+	@Test(timeout=5000)
+	public void test_updatePods_without_pods() {
+		// the domain has no pods yet: the update deploys them (no NullPointerException)
+		((InternalActorSystem)system).getPodReplicationController().updatePods(
+				"ExampleReplicationWithFunctionPod",
+				() -> new ExampleReplicationWithFunctionPod(),
+				new PodConfiguration("ExampleReplicationWithFunctionPod", ExampleReplicationWithFunctionPod.class.getName(), 1, 1));
+
+		Queue<ActorId> queue = ((InternalActorSystem)system).getPodDomains().get("ExampleReplicationWithFunctionPod");
+		assertNotNull(queue);
+		assertEquals(1, queue.size());
+	}
+
+	@Test(timeout=5000)
+	public void test_updatePods_versionNumber() {
+		String domain = "ExampleReplicationWithFunctionPod";
+		String className = ExampleReplicationWithFunctionPod.class.getName();
+		PodFactory factory = () -> new ExampleReplicationWithFunctionPod();
+		PodReplicationController controller = ((InternalActorSystem)system).getPodReplicationController();
+		
+		// without a version number so far: the update with one starts the versioning
+		system.deployPods(factory, new PodConfiguration(domain, className, 1, 1));
+		controller.updatePods(domain, factory, new PodConfiguration(domain, className, 1, 1, "1.0"));
+		assertEquals("1.0", controller.getPodReplicationMap().get(domain).podConfiguration().versionNumber());
+		// lower or equal: not updated, the running version stays
+		controller.updatePods(domain, factory, new PodConfiguration(domain, className, 1, 1, "0.9"));
+		assertEquals("1.0", controller.getPodReplicationMap().get(domain).podConfiguration().versionNumber());
+		controller.updatePods(domain, factory, new PodConfiguration(domain, className, 1, 1, "1.0"));
+		assertEquals("1.0", controller.getPodReplicationMap().get(domain).podConfiguration().versionNumber());
+		// higher (numerically: 1.10 > 1.9 > 1.0)
+		controller.updatePods(domain, factory, new PodConfiguration(domain, className, 1, 1, "1.9"));
+		assertEquals("1.9", controller.getPodReplicationMap().get(domain).podConfiguration().versionNumber());
+		controller.updatePods(domain, factory, new PodConfiguration(domain, className, 1, 1, "1.10"));
+		assertEquals("1.10", controller.getPodReplicationMap().get(domain).podConfiguration().versionNumber());
+		// versioned so far, the new one without a version number: not updated
+		controller.updatePods(domain, factory, new PodConfiguration(domain, className, 1, 1));
+		assertEquals("1.10", controller.getPodReplicationMap().get(domain).podConfiguration().versionNumber());
+	}
 	
 	@Test(timeout=5000)
 	public void test_factory_ExampleReplicationWithFunctionPod() {

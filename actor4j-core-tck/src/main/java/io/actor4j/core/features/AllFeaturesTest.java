@@ -30,6 +30,7 @@ import static io.actor4j.core.logging.ActorLogger.*;
 	ConfigFeature.class,
 	
 	ActorFeature.class,
+	UpdateActorsFeature.class,
 	LifeCycleFeature.class,
 	BehaviourFeature.class,
 	BehaviourFunctionalFeature.class,

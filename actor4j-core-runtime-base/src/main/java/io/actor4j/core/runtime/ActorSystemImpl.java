@@ -596,6 +596,7 @@ public abstract class ActorSystemImpl implements InternalActorRuntimeSystem {
 		podReplicationController.updateReplicaLimits(domain, minReplica, maxReplica);
 	}
 	
+	@Override
 	public boolean updateActors(String alias, ActorFactory factory) {
 		return updateActors(alias, factory, 1);
 	}
@@ -611,6 +612,7 @@ public abstract class ActorSystemImpl implements InternalActorRuntimeSystem {
 	 * 
 	 * @return false if not updated (no instances or the version number is not higher)
 	 */
+	@Override
 	public boolean updateActors(String alias, ActorFactory factory, int instances) {
 		boolean result = false;
 		if (instances>0) {
