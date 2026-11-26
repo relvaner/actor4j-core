@@ -18,6 +18,8 @@ package io.actor4j.core.features;
 import static org.junit.Assert.*;
 
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.After;
 import org.junit.Before;
@@ -25,6 +27,7 @@ import org.junit.Test;
 
 import io.actor4j.core.ActorSystem;
 import io.actor4j.core.actors.Actor;
+import io.actor4j.core.utils.ActorFactory;
 import io.actor4j.core.actors.ActorVersionNumber;
 import io.actor4j.core.id.ActorId;
 import io.actor4j.core.messages.ActorMessage;
@@ -114,6 +117,47 @@ public class UpdateActorsFeature {
 		assertFalse(system.updateActors("a", () -> new PlainActor()));
 		assertFalse(system.updateActors("a", () -> new VersionedActor("2.0"), 0));
 		assertEquals(actors, system.getActorsFromAlias("a"));
+	}
+
+	@Test(timeout=10000)
+	public void test_without_interruption() throws InterruptedException {
+		final int requests = 500;
+		CountDownLatch replies = new CountDownLatch(requests);
+		ActorId client = system.addActor(() -> new PlainActor() {
+			@Override
+			public void receive(ActorMessage<?> message) {
+				replies.countDown();
+			}
+		});
+		// the old actors are slow: many requests are still waiting in front of their STOP
+		ActorFactory slow = () -> new PlainActor() {
+			@Override
+			public void receive(ActorMessage<?> message) {
+				try {
+					Thread.sleep(1);
+				}
+				catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+				tell(null, 0, message.source());
+			}
+		};
+		ActorFactory echo = () -> new PlainActor() {
+			@Override
+			public void receive(ActorMessage<?> message) {
+				tell(null, 0, message.source());
+			}
+		};
+		assertTrue(system.updateActors("a", slow, 2));
+		
+		// requests during the update: none gets lost (only the new actors in the alias, the old ones still answer
+		// what has already been sent to them)
+		for (int i=0; i<requests; i++) {
+			system.sendViaAlias(ActorMessage.create(null, 0, client, null), "a");
+			if (i==requests/2)
+				assertTrue(system.updateActors("a", echo, 2));
+		}
+		assertTrue("lost: "+replies.getCount(), replies.await(5, TimeUnit.SECONDS));
 	}
 
 	// waits until only the new actors are left (the old ones stop asynchronously)

@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -31,6 +32,7 @@ import org.junit.Test;
 import io.actor4j.core.ActorService;
 import io.actor4j.core.ActorSystem;
 import io.actor4j.core.actors.Actor;
+import io.actor4j.core.actors.ActorRef;
 import io.actor4j.core.config.ActorSystemConfig;
 import io.actor4j.core.features.pod.ExampleDefaultActorPod;
 import io.actor4j.core.features.pod.ExampleDefaultRemoteActorPod;
@@ -47,10 +49,13 @@ import io.actor4j.core.id.ActorId;
 import io.actor4j.core.id.GlobalId;
 import io.actor4j.core.messages.ActorMessage;
 import io.actor4j.core.pods.PodConfiguration;
+import io.actor4j.core.pods.PodContext;
 import io.actor4j.core.pods.PodDeployment;
 import io.actor4j.core.pods.PodFactory;
 import io.actor4j.core.pods.RemotePodMessage;
 import io.actor4j.core.pods.RemotePodMessageDTO;
+import io.actor4j.core.pods.functions.FunctionPod;
+import io.actor4j.core.pods.functions.PodFunction;
 import io.actor4j.core.pods.utils.PodRequestMethod;
 import io.actor4j.core.pods.utils.PodStatus;
 import io.actor4j.core.runtime.InternalActorSystem;
@@ -58,6 +63,7 @@ import io.actor4j.core.runtime.config.ActorRuntimeConfig;
 import io.actor4j.core.runtime.config.InternalServerCallback;
 import io.actor4j.core.runtime.config.InternalServerRequest;
 import io.actor4j.core.runtime.pods.PodReplicationController;
+import io.actor4j.core.utils.Reply;
 import io.actor4j.core.utils.ActorGroupSet;
 
 import static io.actor4j.core.logging.ActorLogger.*;
@@ -306,6 +312,61 @@ public class PodFeature {
 		assertEquals(1, queue.size());
 	}
 
+	// function pods that answer every message, optionally slowly
+	static PodFactory echoPods(String domain, long delayMs) {
+		return () -> new FunctionPod() {
+			@Override
+			public PodFunction createFunction(ActorRef host, PodContext context) {
+				return new PodFunction(host, context) {
+					@Override
+					public Reply handle(ActorMessage<?> message, UUID interaction, boolean replyAllowed) {
+						if (delayMs>0)
+							try {
+								Thread.sleep(delayMs);
+							}
+							catch (InterruptedException e) {
+								Thread.currentThread().interrupt();
+							}
+						return Reply.of(message.value(), 42);
+					}
+				};
+			}
+			
+			@Override
+			public String domain() {
+				return domain;
+			}
+		};
+	}
+	
+	@Test(timeout=10000)
+	public void test_updatePods_without_interruption() throws InterruptedException {
+		String domain = "EchoPod";
+		PodConfiguration podConfiguration = new PodConfiguration(domain, FunctionPod.class.getName(), 2, 2);
+		
+		final int requests = 500;
+		CountDownLatch replies = new CountDownLatch(requests);
+		// the old pods are slow: many requests are still waiting in front of their STOP
+		system.deployPods(echoPods(domain, 1), podConfiguration);
+		ActorId client = system.addActor(() -> new Actor() {
+			@Override
+			public void receive(ActorMessage<?> message) {
+				replies.countDown();
+			}
+		});
+		system.start();
+		
+		// requests during the update: none gets lost (only the new pods in the alias, the old ones still answer what
+		// has already been sent to them)
+		for (int i=0; i<requests; i++) {
+			system.sendViaAlias(ActorMessage.create("Test", 0, client, null), domain);
+			if (i==requests/2)
+				((InternalActorSystem)system).getPodReplicationController().updatePods(domain, echoPods(domain, 0), podConfiguration);
+		}
+		assertTrue("lost: "+replies.getCount(), replies.await(5, TimeUnit.SECONDS));
+		system.shutdownWithActors(true);
+	}
+	
 	@Test(timeout=5000)
 	public void test_updatePods_versionNumber() {
 		String domain = "ExampleReplicationWithFunctionPod";

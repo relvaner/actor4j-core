@@ -628,9 +628,14 @@ public abstract class ActorSystemImpl implements InternalActorRuntimeSystem {
 			newActors.add(user_addCell(cell));
 			newActors.addAll(addActor(factory, instances-1));
 			
+			// without interruption: new messages only reach the new actors, the old ones still process the ones
+			// already sent to them (STOP comes after them)
 			setAlias(newActors, alias);
-			if (oldActors.size()>0)
+			if (oldActors.size()>0) {
+				for (ActorId id : oldActors)
+					removeAlias(id);
 				broadcast(ActorMessage.create(null, Actor.STOP, SYSTEM_ID, null), new ActorGroupSet(oldActors));
+			}
 			result = true;
 		}
 		

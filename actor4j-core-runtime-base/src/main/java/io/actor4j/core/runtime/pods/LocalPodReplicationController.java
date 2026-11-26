@@ -21,6 +21,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
@@ -280,14 +281,30 @@ public class LocalPodReplicationController implements PodReplicationController {
 			if (deployPods!=null)
 				deployPods.apply();
 			
-			if (oldPods.size()>0) {
-				systemLogger().log(INFO, String.format("[REPLICATION] Outdated PodActor(s) (%s, %s) stopping", domain, oldPods));
-				system.broadcast(ActorMessage.create(null, STOP, system.SYSTEM_ID(), null), oldPods);
-			}
+			if (oldPods.size()>0)
+				stopOutdated(domain, oldPods);
 		}
 		finally {
 			lock.unlock();
 		}
+	}
+	
+	/**
+	 * Without interruption: the new pods are already reachable via their alias (preStart runs on deployment), the
+	 * old ones are removed from the alias first and then stopped. So new messages only reach the new pods, the old
+	 * ones still process the messages already sent to them (STOP comes after them).
+	 */
+	protected void stopOutdated(String domain, ActorGroup oldPods) {
+		systemLogger().log(INFO, String.format("[REPLICATION] Outdated PodActor(s) (%s, %s) stopping", domain, oldPods));
+		for (ActorId id : oldPods)
+			system.removeAlias(id);
+		system.broadcast(ActorMessage.create(null, STOP, system.SYSTEM_ID(), null), oldPods);
+	}
+	
+	// the pods of the domain at the moment (a copy)
+	protected Set<ActorId> podIds(String domain) {
+		Queue<ActorId> queue = system.getPodDomains().get(domain);
+		return queue!=null ? Set.copyOf(queue) : Set.of();
 	}
 	
 	@Override
