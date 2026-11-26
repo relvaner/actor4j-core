@@ -25,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 
+import io.actor4j.core.actors.ActorVersionNumber;
 import io.actor4j.core.function.Procedure;
 import io.actor4j.core.id.ActorId;
 import io.actor4j.core.messages.ActorMessage;
@@ -212,14 +213,46 @@ public class LocalPodReplicationController implements PodReplicationController {
 	
 	@Override
 	public void updatePods(File jarFile, PodConfiguration podConfiguration) {
-		updatePods(podConfiguration.domain(), () -> deployPods(jarFile, podConfiguration));
+		lock.lock();
+		try {
+			if (isHigherVersion(podConfiguration))
+				updatePods(podConfiguration.domain(), () -> deployPods(jarFile, podConfiguration));
+		}
+		finally {
+			lock.unlock();
+		}
 	}
-	
+
 	@Override
 	public void updatePods(String domain, PodFactory factory, PodConfiguration podConfiguration) {
-		updatePods(podConfiguration.domain(), () -> deployPods(factory, podConfiguration));
+		lock.lock();
+		try {
+			if (isHigherVersion(podConfiguration))
+				updatePods(podConfiguration.domain(), () -> deployPods(factory, podConfiguration));
+		}
+		finally {
+			lock.unlock();
+		}
 	}
-	
+
+	/**
+	 * The version number of the configuration (optional, see {@link ActorVersionNumber}): an update with a version
+	 * number is only carried out if it is higher than the one of the running pods. Without a version number (new or
+	 * running) always, as before.
+	 */
+	protected boolean isHigherVersion(PodConfiguration podConfiguration) {
+		PodReplicationTuple tuple = podReplicationMap.get(podConfiguration.domain());
+		String oldVersionNumber = tuple!=null ? tuple.podConfiguration().versionNumber() : null;
+		String newVersionNumber = podConfiguration.versionNumber();
+		if (oldVersionNumber==null || newVersionNumber==null)
+			return true;
+
+		boolean result = ActorVersionNumber.isHigher(newVersionNumber, oldVersionNumber);
+		if (!result)
+			systemLogger().log(WARN, String.format("[REPLICATION] Domain '%s' not updated: version %s not higher than %s", podConfiguration.domain(), newVersionNumber, oldVersionNumber));
+		return result;
+	}
+
 	protected void updatePods(String domain, Procedure deployPods) {
 		lock.lock();
 		try {
@@ -227,14 +260,16 @@ public class LocalPodReplicationController implements PodReplicationController {
 			
 			ActorGroup oldPods = new ActorGroupSet();
 			Queue<ActorId> queue = system.getPodDomains().get(domain);
-			Iterator<ActorId> iterator = queue.iterator();
-			while (iterator.hasNext()) {
-				ActorId id = iterator.next();
-				oldPods.add(id);
-				iterator.remove();
+			if (queue!=null) { // no pods at the moment (e.g. not deployed yet or all stopped): nothing to stop
+				Iterator<ActorId> iterator = queue.iterator();
+				while (iterator.hasNext()) {
+					ActorId id = iterator.next();
+					oldPods.add(id);
+					iterator.remove();
+				}
+				system.getPodDomains().remove(domain);
 			}
-			system.getPodDomains().remove(domain);
-			
+
 			if (deployPods!=null)
 				deployPods.apply();
 			
@@ -314,8 +349,9 @@ public class LocalPodReplicationController implements PodReplicationController {
 			PodReplicationTuple podReplicationTuple = podReplicationMap.get(domain);
 			
 			if (podReplicationTuple!=null) {
-				if (podReplicationTuple.jarFileName()!=null)
-					systemLogger().log(ERROR, String.format("[REPLICATION] Domain '%s'cannot be deployed (not implemented)", domain));
+				// jar domains too, if a subclass has registered the factory loaded from the jar
+				if (registry.getFactory(domain)==null)
+					systemLogger().log(ERROR, String.format("[REPLICATION] Domain '%s' cannot be deployed (no pod factory)", domain));
 				else if (podReplicationTuple.podConfiguration().shardCount()==1) {
 					int currentReplicaCount = podReplicationTuple.podSystemConfiguration().currentReplicaCount();
 					
@@ -370,12 +406,8 @@ public class LocalPodReplicationController implements PodReplicationController {
 		try {
 			PodReplicationTuple podReplicationTuple = podReplicationMap.get(domain);
 			
-			if (podReplicationTuple!=null) {
-				if (podReplicationTuple.jarFileName()!=null)
-					systemLogger().log(ERROR, String.format("[REPLICATION] Domain '%s'cannot be undeployed (not implemented)", domain));
-				else 
-					undeployPod(domain, shardId, instances);
-			}
+			if (podReplicationTuple!=null)
+				undeployPod(domain, shardId, instances);
 		}
 		finally {
 			lock.unlock();

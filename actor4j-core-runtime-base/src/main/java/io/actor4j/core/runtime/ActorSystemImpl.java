@@ -44,6 +44,7 @@ import java.util.function.Function;
 
 import io.actor4j.core.ActorCell;
 import io.actor4j.core.actors.Actor;
+import io.actor4j.core.actors.ActorVersionNumber;
 import io.actor4j.core.actors.ResourceActor;
 import io.actor4j.core.config.ActorServiceConfig;
 import io.actor4j.core.config.ActorSystemConfig;
@@ -599,26 +600,32 @@ public abstract class ActorSystemImpl implements InternalActorRuntimeSystem {
 		return updateActors(alias, factory, 1);
 	}
 	
+	/**
+	 * Replaces the actors of the alias by new ones (the old ones are stopped). With {@link ActorVersionNumber}
+	 * (optional) only with a higher version:
+	 * <ul>
+	 * <li>old actors without a version number: always (new ones with a version number start the versioning)</li>
+	 * <li>old actors with a version number: only new ones with a higher version number than the highest of the old
+	 * ones</li>
+	 * </ul>
+	 * 
+	 * @return false if not updated (no instances or the version number is not higher)
+	 */
 	public boolean updateActors(String alias, ActorFactory factory, int instances) {
 		boolean result = false;
 		if (instances>0) {
 			List<ActorId> oldActors = getActorsFromAlias(alias);
-			/*
-			if (oldActors.size()>0 && getCells().get(oldActors.get(0)).actor instanceof ActorVersionNumber) {	
-				Actor newActor = factory.create();
-				if (newActor instanceof ActorVersionNumber) {
-					VersionNumber oldActorsVersionNumber = VersionNumber.parse((ActorVersionNumber)getCells().get(oldActors.get(0)).actor).versionNumber());
-					VersionNumber newActorsVersionNumber = VersionNumber.parse((ActorVersionNumber)newActor).versionNumber());
-						
-					if (newActorsVersionNumber.compareTo(oldActorsVersionNumber)<=0)
-						return false;
-				}
-				else
-					return false;
-			}
-			*/
+			// the first new actor, also for the check of the version number (no extra instance)
+			Actor newActor = factory.create();
+			if (!isHigherVersion(alias, oldActors, newActor))
+				return false;
 			
-			List<ActorId> newActors = addActor(factory, instances);
+			InternalActorCell cell = generateCell(newActor);
+			cell.setFactory(factory);
+			List<ActorId> newActors = new ArrayList<>(instances);
+			newActors.add(user_addCell(cell));
+			newActors.addAll(addActor(factory, instances-1));
+			
 			setAlias(newActors, alias);
 			if (oldActors.size()>0)
 				broadcast(ActorMessage.create(null, Actor.STOP, SYSTEM_ID, null), new ActorGroupSet(oldActors));
@@ -626,6 +633,27 @@ public abstract class ActorSystemImpl implements InternalActorRuntimeSystem {
 		}
 		
 		return result;
+	}
+	
+	protected boolean isHigherVersion(String alias, List<ActorId> oldActors, Actor newActor) {
+		// the highest version number of the old actors (null: no versioning so far)
+		String oldVersionNumber = null;
+		for (ActorId id : oldActors)
+			if (((InternalActorCell)id).getActor() instanceof ActorVersionNumber oldActor)
+				if (oldVersionNumber==null || ActorVersionNumber.isHigher(oldActor.versionNumber(), oldVersionNumber))
+					oldVersionNumber = oldActor.versionNumber();
+		if (oldVersionNumber==null)
+			return true;
+		
+		if (!(newActor instanceof ActorVersionNumber versioned)) {
+			systemLogger().log(WARN, String.format("[UPDATE] Actors (%s) not updated: new actor without version number (old: %s)", alias, oldVersionNumber));
+			return false;
+		}
+		if (!ActorVersionNumber.isHigher(versioned.versionNumber(), oldVersionNumber)) {
+			systemLogger().log(WARN, String.format("[UPDATE] Actors (%s) not updated: version %s not higher than %s", alias, versioned.versionNumber(), oldVersionNumber));
+			return false;
+		}
+		return true;
 	}
 	
 	@Override
