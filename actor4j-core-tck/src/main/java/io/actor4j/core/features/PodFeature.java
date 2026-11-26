@@ -25,6 +25,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -364,6 +365,46 @@ public class PodFeature {
 				((InternalActorSystem)system).getPodReplicationController().updatePods(domain, echoPods(domain, 0), podConfiguration);
 		}
 		assertTrue("lost: "+replies.getCount(), replies.await(5, TimeUnit.SECONDS));
+		system.shutdownWithActors(true);
+	}
+	
+	@Test(timeout=10000)
+	public void test_updatePods_failed_without_interruption() throws InterruptedException {
+		String domain = "EchoPod";
+		PodConfiguration podConfiguration = new PodConfiguration(domain, FunctionPod.class.getName(), 2, 2);
+		
+		AtomicInteger replies = new AtomicInteger();
+		// the old pods are slow: many requests are still waiting while the update fails
+		system.deployPods(echoPods(domain, 1), podConfiguration);
+		ActorId client = system.addActor(() -> new Actor() {
+			@Override
+			public void receive(ActorMessage<?> message) {
+				replies.incrementAndGet();
+			}
+		});
+		system.start();
+		
+		// requests during an update that fails with the second new pod (rolled back): none gets lost, neither
+		// with the old pods nor with the new pod that was reachable for a short time
+		PodFactory echo = echoPods(domain, 0);
+		AtomicInteger created = new AtomicInteger();
+		PodFactory failing = () -> {
+			if (created.incrementAndGet()>1)
+				throw new IllegalStateException("broken");
+			return echo.create();
+		};
+		final int requests = 500;
+		for (int i=0; i<requests; i++) {
+			system.sendViaAlias(ActorMessage.create("Test", 0, client, null), domain);
+			if (i==requests/2)
+				((InternalActorSystem)system).getPodReplicationController().updatePods(domain, failing, podConfiguration);
+		}
+		long deadline = System.currentTimeMillis()+5000;
+		while (replies.get()<requests && System.currentTimeMillis()<deadline)
+			Thread.sleep(10);
+		assertEquals("lost", requests, replies.get());
+		// rolled back: the old pods are left
+		assertEquals(2, ((InternalActorSystem)system).getPodDomains().get(domain).size());
 		system.shutdownWithActors(true);
 	}
 	

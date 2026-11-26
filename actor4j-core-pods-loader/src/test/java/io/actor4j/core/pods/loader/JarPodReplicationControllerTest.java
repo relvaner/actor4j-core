@@ -26,6 +26,8 @@ import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
 import org.junit.After;
@@ -321,6 +323,44 @@ public class JarPodReplicationControllerTest {
 		await(() -> copies()==1);
 		for (int i=2; i<=10; i++)
 			assertEquals("v1:jar:Test:"+i, request("greeting"));
+	}
+
+	@Test(timeout=10000)
+	public void test_update_failure_without_interruption() throws Exception {
+		system.deployPods(v1.toFile(), new PodConfiguration("greeting", POD_CLASS));
+		system.start();
+		assertEquals("v1:jar:Test:1", request("greeting"));
+
+		// requests from another thread while an update fails and is rolled back: every one is answered (by the old
+		// pod, or by the new one of the failing jar while it was reachable)
+		AtomicBoolean sending = new AtomicBoolean(true);
+		AtomicInteger sent = new AtomicInteger();
+		Thread sender = Thread.ofPlatform().start(() -> {
+			// about 100 requests per millisecond (a few thousand in all)
+			while (sending.get()) {
+				system.sendViaAlias(ActorMessage.create("Test", 0, client, null), "greeting");
+				if (sent.incrementAndGet()%100==0)
+					try {
+						Thread.sleep(1);
+					}
+					catch (InterruptedException e) {
+						return;
+					}
+			}
+		});
+		Thread.sleep(20);
+		controller.updatePods(failing.toFile(), new PodConfiguration("greeting", "example.pod.FailingFactory", 2, 2));
+		Thread.sleep(20);
+		sending.set(false);
+		sender.join();
+
+		long deadline = System.currentTimeMillis()+5000;
+		while (replies.size()<sent.get() && System.currentTimeMillis()<deadline)
+			Thread.sleep(10);
+		assertEquals("lost", sent.get(), replies.size());
+		replies.clear();
+		assertEquals(1, pods("greeting"));
+		assertTrue(request("greeting").startsWith("v1:"));
 	}
 
 	@Test
