@@ -15,39 +15,55 @@
  */
 package io.actor4j.core.messages;
 
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.Arrays;
+import java.util.Objects;
 import java.util.UUID;
 
 import io.actor4j.core.utils.Shareable;
 
 public final class ActorMessageUtils {
-	public static final Set<Class<?>> SUPPORTED_TYPES;
-
-	public static boolean isSupportedType(Class<?> type) {
-		return SUPPORTED_TYPES.contains(type);
-	}
-	
 	// @See Objects.equals
 	public static <T> boolean equals(T a, T b) {	
 		return (a == b) || (a != null && a.equals(b));
 	}
-
-	static {
-		SUPPORTED_TYPES = new HashSet<>();
-
-		Collections.addAll(SUPPORTED_TYPES,
-			Byte.class, Short.class, Integer.class, Long.class, Float.class, Double.class,
-			Character.class, String.class, Boolean.class, Object.class, UUID.class 
-		);
-	}
 	
+	private static volatile Class<?>[] registeredTypes = new Class<?>[0];
+
+	private static boolean isFixedType(Class<?> type) {
+		return type==String.class || type==Integer.class || type==Long.class || type==Object.class
+			|| type==UUID.class || type==Boolean.class || type==Double.class || type==Float.class
+			|| type==Short.class || type==Byte.class || type==Character.class;
+	}
+
+	private static boolean isRegisteredType(Class<?> type) {
+		for (Class<?> t : registeredTypes)
+			if (t==type)
+				return true;
+		return false;
+	}
+
+	public static boolean isSupportedType(Class<?> type) {
+		return isFixedType(type) || isRegisteredType(type);
+	}
+
+	public static synchronized void registerSupportedType(Class<?>... types) {
+		Class<?>[] a = registeredTypes;
+		for (Class<?> type : types)
+			if (!isSupportedType(Objects.requireNonNull(type))) {
+				a = Arrays.copyOf(a, a.length+1);
+				a[a.length-1] = type;
+			}
+		registeredTypes = a;
+	}
+
 	public static boolean isShareable(Object value) {
-		return value==null
-			|| isSupportedType(value.getClass())
-			|| value instanceof Record
+		if (value==null)
+			return true;
+		Class<?> type = value.getClass();
+		return isFixedType(type)
 			|| value instanceof Shareable
-			|| value instanceof Enum;
+			|| value instanceof Record
+			|| value instanceof Enum
+			|| isRegisteredType(type);
 	}
 }
