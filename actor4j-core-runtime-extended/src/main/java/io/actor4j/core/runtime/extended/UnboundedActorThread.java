@@ -16,7 +16,6 @@
 package io.actor4j.core.runtime.extended;
 
 import java.util.ArrayDeque;
-import java.util.LinkedList;
 import java.util.concurrent.PriorityBlockingQueue;
 
 import io.actor4j.core.runtime.DefaultActorThread;
@@ -38,6 +37,6 @@ public class UnboundedActorThread extends DefaultActorThread {
 		outerQueueL2   = system.getMessageQueueFactory().createMpscLinkedQueue(); /* unbounded */
 		outerQueueL1   = new ArrayDeque<>(system.getConfig().bufferQueueSize()); /* unbounded */
 		
-		innerQueue     = new LinkedList<>(); /* unbounded */
+		innerQueue     = new ArrayDeque<>(system.getConfig().bufferQueueSize()); /* unbounded */
 	}
 }
