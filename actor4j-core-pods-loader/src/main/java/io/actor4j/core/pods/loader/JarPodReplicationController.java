@@ -223,7 +223,7 @@ public class JarPodReplicationController extends LocalPodReplicationController {
 		String domain = podConfiguration.domain();
 		try {
 			if (podSystemConfiguration!=null)
-				LocalPodDeployment.deployPods(jar.factory(), podConfiguration, podSystemConfiguration, system, hasPrimaryReplica);
+				deploying(domain, () -> LocalPodDeployment.deployPods(jar.factory(), podConfiguration, podSystemConfiguration, system, hasPrimaryReplica));
 		}
 		catch (RuntimeException e) {
 			retire(jar, podIds(domain));

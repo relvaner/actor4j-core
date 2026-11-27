@@ -20,10 +20,11 @@ import java.util.UUID;
 import io.actor4j.core.id.ActorId;
 import io.actor4j.core.messages.ActorMessage;
 import io.actor4j.core.pods.PodContext;
+import io.actor4j.core.pods.PodEndpoint;
 import io.actor4j.core.pods.utils.PodActorMessageProxyHandler;
 import io.actor4j.core.pods.utils.PodStatus;
 
-public abstract class HandlerPodActor extends PodChildActor {
+public abstract class HandlerPodActor extends PodChildActor implements PodEndpoint {
 	protected final String alias;
 	protected final PodActorMessageProxyHandler proxy;
 
@@ -58,10 +59,12 @@ public abstract class HandlerPodActor extends PodChildActor {
 		if (isExposed())
 			expose();
 		
-		if (context.isShard())
-			setAlias(alias+context.shardId(), false);
-		else
-			setAlias(alias, false);
+		setAlias(podAlias(), false);
+	}
+	
+	@Override
+	public String podAlias() {
+		return context.isShard() ? alias+context.shardId() : alias;
 	}
 	
 	@Override

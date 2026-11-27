@@ -17,6 +17,8 @@ package io.actor4j.core.runtime.pods;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +34,9 @@ import io.actor4j.core.function.Procedure;
 import io.actor4j.core.id.ActorId;
 import io.actor4j.core.messages.ActorMessage;
 import io.actor4j.core.pods.PodConfiguration;
+import io.actor4j.core.pods.PodEndpoint;
 import io.actor4j.core.pods.PodFactory;
+import io.actor4j.core.pods.actors.ShardProxyPodActor;
 import io.actor4j.core.runtime.InternalActorCell;
 import io.actor4j.core.runtime.InternalActorSystem;
 import io.actor4j.core.runtime.InternalPodActorCell;
@@ -102,7 +106,7 @@ public class LocalPodReplicationController implements PodReplicationController {
 			podReplicationMap.put(podConfiguration.domain(), new PodReplicationTuple(podConfiguration, podSystemConfiguration));
 			if (podSystemConfiguration!=null) {
 				registry.register(podConfiguration.domain(), factory);
-				LocalPodDeployment.deployPods(factory, podConfiguration, podSystemConfiguration, system, hasPrimaryReplica);
+				deploying(podConfiguration.domain(), () -> LocalPodDeployment.deployPods(factory, podConfiguration, podSystemConfiguration, system, hasPrimaryReplica));
 			}
 		}
 		finally {
@@ -295,7 +299,7 @@ public class LocalPodReplicationController implements PodReplicationController {
 				}
 			
 			if (oldPods.size()>0)
-				stopOutdated(domain, oldPods, List.copyOf(podIds(domain)));
+				stopOutdated(domain, oldPods);
 		}
 		finally {
 			lock.unlock();
@@ -307,7 +311,7 @@ public class LocalPodReplicationController implements PodReplicationController {
 		Set<ActorId> newPods = podIds(domain);
 		system.getPodDomains().remove(domain);
 		if (!newPods.isEmpty())
-			stopOutdated(domain, new ActorGroupSet(newPods), List.copyOf(oldPods));
+			stopOutdated(domain, new ActorGroupSet(newPods));
 		
 		for (ActorId id : oldPods)
 			system.getPodDomains().computeIfAbsent(domain, k -> new ConcurrentLinkedQueue<>()).add(id);
@@ -321,8 +325,38 @@ public class LocalPodReplicationController implements PodReplicationController {
 			registry.unregister(domain);
 	}
 	
-	protected void stopOutdated(String domain, ActorGroup oldPods) {
-		stopOutdated(domain, oldPods, List.of());
+	/** The domains whose pods are deployed into the running system at the moment (see {@link #isDeploying(String)}). */
+	protected final Set<String> deploying = ConcurrentHashMap.newKeySet();
+	
+	@Override
+	public boolean isDeploying(String domain) {
+		return deploying.contains(domain);
+	}
+	
+	/**
+	 * Deploys pods of the domain: in a running system the shard proxies (alias of the domain) become reachable only
+	 * when all pods are deployed, so that they never forward to a shard whose handler does not exist yet. On an
+	 * exception they stay unreachable (the caller removes the pods deployed so far).
+	 */
+	protected void deploying(String domain, Procedure deployment) {
+		if (!system.getMessagingEnabled().get()) {
+			deployment.apply(); // not started: messages are buffered until all pods are started
+			return;
+		}
+		deploying.add(domain);
+		try {
+			deployment.apply();
+		}
+		finally {
+			deploying.remove(domain);
+		}
+		for (ActorId pod : podIds(domain))
+			for (ActorId child : ((InternalActorCell)pod).getChildren())
+				if (((InternalActorCell)child).getActor() instanceof ShardProxyPodActor proxy) {
+					// via the alias table of the system, not by calling the actor (one per pod, active ones unchanged)
+					system.setAlias(child, proxy.podAlias());
+					break;
+				}
 	}
 	
 	/**
@@ -330,21 +364,47 @@ public class LocalPodReplicationController implements PodReplicationController {
 	 * old ones are removed from the alias first and then stopped. So new messages only reach the new pods, the old
 	 * ones still process the messages already sent to them (STOP comes after them).
 	 * <p>
-	 * Messages that arrive late (a sender that resolved the alias before, but delivers only after the STOP) go to the
-	 * successors (round robin): the redirect is set before the STOP, directives are not redirected (the STOP still
-	 * reaches the old pod), and a stopped cell forwards the messages queued behind its STOP to its redirect.
-	 * 
-	 * @param successors the pods that take over (the new ones on an update, the old ones on a rollback), empty: none
+	 * Messages that arrive late (a sender that resolved the alias before, but delivers only after the STOP) go to
+	 * another holder of the same alias (round robin): the new pods on an update, the old ones on a rollback. The
+	 * redirect is set before the STOP, directives are not redirected (the STOP still reaches the old pod), and a
+	 * stopped cell forwards the messages queued behind its STOP to its redirect.
+	 * <p>
+	 * Only the endpoints of the pods are handed over ({@link PodEndpoint}): the pod actor (function pods) or its
+	 * children (handler and shard proxy of the default pods). Actors only reachable inside of a pod keep their alias
+	 * until they stop, so that the old endpoints can still forward the messages already sent to them.
 	 */
-	protected void stopOutdated(String domain, ActorGroup oldPods, List<ActorId> successors) {
+	protected void stopOutdated(String domain, ActorGroup oldPods) {
 		systemLogger().log(INFO, String.format("[REPLICATION] Outdated PodActor(s) (%s, %s) stopping", domain, oldPods));
-		int i = 0;
-		for (ActorId id : oldPods) {
+		// the aliases of the endpoints of the pods (e.g. of handlers and shard proxies, the children of the pod actor)
+		Map<ActorId, String> aliases = new LinkedHashMap<>();
+		for (ActorId id : oldPods)
+			collectEndpoints((InternalActorCell)id, aliases);
+		for (ActorId id : aliases.keySet())
 			system.removeAlias(id);
-			if (!successors.isEmpty())
-				((InternalActorCell)id).setRedirect(successors.get(i++ % successors.size()));
+		
+		// to another holder of the same alias (round robin), e.g. the new pod or the handler of the same shard
+		Map<String, Integer> next = new HashMap<>();
+		for (Map.Entry<ActorId, String> entry : aliases.entrySet()) {
+			List<ActorId> holders = system.getActorsFromAlias(entry.getValue());
+			if (!holders.isEmpty()) {
+				int n = next.merge(entry.getValue(), 1, Integer::sum)-1;
+				((InternalActorCell)entry.getKey()).setRedirect(holders.get(n % holders.size()));
+			}
 		}
 		system.broadcast(ActorMessage.create(null, STOP, system.SYSTEM_ID(), null), oldPods);
+	}
+	
+	// the endpoints among the cell and its descendants with their aliases (from the alias table of the system, not
+	// by calling the actors; iterative, with the stack of internal_iterateCell)
+	protected void collectEndpoints(InternalActorCell root, Map<ActorId, String> aliases) {
+		system.internal_iterateCell(root, cell -> {
+			if (cell.getActor() instanceof PodEndpoint) {
+				String alias = system.getAliasFromActor(cell.getId());
+				if (alias!=null)
+					aliases.put(cell.getId(), alias);
+			}
+			return false; // all cells
+		});
 	}
 	
 	// the pods of the domain at the moment (a copy)
@@ -431,7 +491,8 @@ public class LocalPodReplicationController implements PodReplicationController {
 								null, null, null, 1, podReplicationTuple.podSystemConfiguration().currentReplicaCount()+allowed);
 						podReplicationMap.put(domain, new PodReplicationTuple(podReplicationTuple.podConfiguration(), podSystemConfiguration, podReplicationTuple.jarFileName()));
 						
-						LocalPodDeployment.increasePods((PodFactory)registry.getFactory(domain), podReplicationTuple.podConfiguration(), podSystemConfiguration, allowed, null, system, hasPrimaryReplica);
+						PodSystemConfiguration increased = podSystemConfiguration;
+						deploying(domain, () -> LocalPodDeployment.increasePods((PodFactory)registry.getFactory(domain), podReplicationTuple.podConfiguration(), increased, allowed, null, system, hasPrimaryReplica));
 					}
 					if (allowed<instances)
 						systemLogger().log(WARN, String.format("[REPLICATION] Domain '%s': limited to maxReplica (%d)", domain, podReplicationTuple.podConfiguration().maxReplica()));
@@ -453,7 +514,8 @@ public class LocalPodReplicationController implements PodReplicationController {
 								0);
 						podReplicationMap.put(domain, new PodReplicationTuple(podReplicationTuple.podConfiguration(), podSystemConfiguration, podReplicationTuple.jarFileName()));
 						
-						LocalPodDeployment.increasePods((PodFactory)registry.getFactory(domain), podReplicationTuple.podConfiguration(), podSystemConfiguration, allowed, shardId, system, hasPrimaryReplica);
+						PodSystemConfiguration increased = podSystemConfiguration;
+						deploying(domain, () -> LocalPodDeployment.increasePods((PodFactory)registry.getFactory(domain), podReplicationTuple.podConfiguration(), increased, allowed, shardId, system, hasPrimaryReplica));
 					}
 					if (allowed<instances)
 						systemLogger().log(WARN, String.format("[REPLICATION] Shard (%s, %s): limited to maxReplica (%d)", domain, shardId, podReplicationTuple.podConfiguration().maxReplica()));

@@ -19,13 +19,14 @@ import io.actor4j.core.actors.ActorRef;
 import io.actor4j.core.messages.ActorMessage;
 import io.actor4j.core.pods.ActorPod;
 import io.actor4j.core.pods.PodContext;
+import io.actor4j.core.pods.PodEndpoint;
 import io.actor4j.core.pods.actors.PodActor;
 import io.actor4j.core.pods.functions.utils.RemoteFunctionPodProxyHandler;
 
 public abstract class RemoteFunctionPod extends ActorPod {
 	@Override
 	public PodActor create() {
-		return new PodActor() {
+		class EndpointPodActor extends PodActor implements PodEndpoint {
 			protected RemoteFunctionPodProxyHandler proxy;
 			protected PodRemoteFunction podRemoteFunction;
 			
@@ -34,10 +35,12 @@ public abstract class RemoteFunctionPod extends ActorPod {
 				// ready first, then reachable via the alias (preStart may run on another thread than receive)
 				register();
 				
-				if (getContext().isShard())
-					setAlias(domain()+getContext().shardId());
-				else
-					setAlias(domain());
+				setAlias(podAlias());
+			}
+			
+			@Override
+			public String podAlias() {
+				return getContext().isShard() ? domain()+getContext().shardId() : domain();
 			}
 			
 			@Override
@@ -50,7 +53,8 @@ public abstract class RemoteFunctionPod extends ActorPod {
 				podRemoteFunction = createFunction(this, getContext());
 				proxy = new RemoteFunctionPodProxyHandler(this, podRemoteFunction);
 			}				
-		};
+		}
+		return new EndpointPodActor();
 	}
 	
 	public abstract PodRemoteFunction createFunction(ActorRef host, PodContext context);

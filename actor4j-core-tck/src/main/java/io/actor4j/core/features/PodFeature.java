@@ -25,9 +25,11 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.Before;
+import org.junit.Ignore;
 import org.junit.Test;
 
 import io.actor4j.core.ActorService;
@@ -405,6 +407,80 @@ public class PodFeature {
 		assertEquals("lost", requests, replies.get());
 		// rolled back: the old pods are left
 		assertEquals(2, ((InternalActorSystem)system).getPodDomains().get(domain).size());
+		system.shutdownWithActors(true);
+	}
+	
+	@Test(timeout=10000)
+	public void test_deployPods_sharded_while_running() throws InterruptedException {
+		String domain = "ExampleDefaultShardActorPod";
+		AtomicInteger replies = new AtomicInteger();
+		ActorId client = system.addActor(() -> new Actor() {
+			@Override
+			public void receive(ActorMessage<?> message) {
+				replies.incrementAndGet();
+			}
+		});
+		system.start();
+		
+		// requests from another thread while the shards are deployed one after another: as soon as the domain is
+		// reachable, every request is answered (no shard proxy forwards to a shard that does not exist yet)
+		InternalActorSystem internal = (InternalActorSystem)system;
+		AtomicBoolean sending = new AtomicBoolean(true);
+		AtomicInteger sent = new AtomicInteger();
+		Thread sender = Thread.ofPlatform().start(() -> {
+			for (int i=0; sending.get(); i++) {
+				ActorId dest = internal.internal_resolveAlias(domain);
+				if (dest!=null) {
+					system.send(ActorMessage.create("v"+i, 0, client, dest));
+					sent.incrementAndGet();
+				}
+				if (i%100==0)
+					try {
+						Thread.sleep(1);
+					}
+					catch (InterruptedException e) {
+						return;
+					}
+			}
+		});
+		Thread.sleep(10);
+		system.deployPods(() -> new ExampleDefaultShardActorPod(), new PodConfiguration(domain, ExampleDefaultShardActorPod.class.getName(), 3, 1, 1));
+		Thread.sleep(30);
+		sending.set(false);
+		sender.join();
+		
+		long deadline = System.currentTimeMillis()+5000;
+		while (replies.get()<sent.get() && System.currentTimeMillis()<deadline)
+			Thread.sleep(10);
+		assertTrue(sent.get()>0);
+		assertEquals("lost", sent.get(), replies.get());
+		system.shutdownWithActors(true);
+	}
+	
+	@Ignore("open: StopProtocol stops the children via the directive queue, before their queued messages")
+	@Test(timeout=10000)
+	public void test_updatePods_sharded_without_interruption() throws InterruptedException {
+		String domain = "ExampleDefaultShardActorPod";
+		PodConfiguration podConfiguration = new PodConfiguration(domain, ExampleDefaultShardActorPod.class.getName(), 3, 1, 1);
+		
+		final int requests = 500;
+		CountDownLatch replies = new CountDownLatch(requests);
+		system.deployPods(() -> new ExampleDefaultShardActorPod(), podConfiguration);
+		ActorId client = system.addActor(() -> new Actor() {
+			@Override
+			public void receive(ActorMessage<?> message) {
+				replies.countDown();
+			}
+		});
+		system.start();
+		
+		// the aliases are held by the children (shard proxies, handlers): they are handed over too
+		for (int i=0; i<requests; i++) {
+			system.sendViaAlias(ActorMessage.create("v"+i, 0, client, null), domain);
+			if (i==requests/2)
+				((InternalActorSystem)system).getPodReplicationController().updatePods(domain, () -> new ExampleDefaultShardActorPod(), podConfiguration);
+		}
+		assertTrue("lost: "+replies.getCount(), replies.await(5, TimeUnit.SECONDS));
 		system.shutdownWithActors(true);
 	}
 	

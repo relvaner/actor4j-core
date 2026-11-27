@@ -43,4 +43,12 @@ public interface PodReplicationController {
 	public void updateReplicaLimits(String domain, int minReplica, int maxReplica);
 	
 	public void podStopped(String domain, String shardId, boolean primaryReplica);
+	
+	/**
+	 * True while pods of the domain are deployed into a running actor system: shard proxies are made reachable only
+	 * afterwards (see {@code ShardProxyPodActor}), when the handlers of all shards exist.
+	 */
+	public default boolean isDeploying(String domain) {
+		return false;
+	}
 }

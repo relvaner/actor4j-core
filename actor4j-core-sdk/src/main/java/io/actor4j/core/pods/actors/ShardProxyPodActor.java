@@ -20,14 +20,15 @@ import java.util.UUID;
 
 import io.actor4j.core.messages.ActorMessage;
 import io.actor4j.core.pods.PodContext;
+import io.actor4j.core.pods.PodEndpoint;
 import io.actor4j.core.pods.Shard;
 import io.actor4j.core.runtime.InternalActorSystem;
 import io.actor4j.core.runtime.config.InternalServerProxy;
 import io.actor4j.core.runtime.pods.PodReplicationTuple;
 
 // One-Way
-public abstract class ShardProxyPodActor extends PodChildActor implements Shard {
-	protected String alias;
+public abstract class ShardProxyPodActor extends PodChildActor implements Shard, PodEndpoint {
+	protected final String alias;
 	protected int shardCount;
 	
 	public ShardProxyPodActor(String alias, UUID groupId, PodContext context) {
@@ -42,7 +43,16 @@ public abstract class ShardProxyPodActor extends PodChildActor implements Shard 
 		Map<String, PodReplicationTuple> podReplicationMap = ((InternalActorSystem)getSystem()).getPodReplicationController().getPodReplicationMap();
 		shardCount = podReplicationMap.get(context.domain()).podSystemConfiguration().currentShardCount(); 
 		
-		setAlias(alias, false);
+		// while the domain is deployed into a running system: reachable only when the handlers of all shards exist,
+		// then the pod replication controller sets the alias
+		if (!((InternalActorSystem)getSystem()).getPodReplicationController().isDeploying(context.domain()))
+			setAlias(alias, false);
+	}
+	
+	/** The alias of the domain (set in the constructor, not changed afterwards, so also readable from other threads). */
+	@Override
+	public String podAlias() {
+		return alias;
 	}
 
 	@Override
