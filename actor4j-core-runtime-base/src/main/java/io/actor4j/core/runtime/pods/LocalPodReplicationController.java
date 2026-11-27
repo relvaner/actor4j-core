@@ -17,7 +17,6 @@ package io.actor4j.core.runtime.pods;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -26,6 +25,7 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 
@@ -382,14 +382,12 @@ public class LocalPodReplicationController implements PodReplicationController {
 		for (ActorId id : aliases.keySet())
 			system.removeAlias(id);
 		
-		// to another holder of the same alias (round robin), e.g. the new pod or the handler of the same shard
-		Map<String, Integer> next = new HashMap<>();
+		// to another holder of the same alias (chosen at random, like sendViaAlias), e.g. the new pod or the handler of
+		// the same shard
 		for (Map.Entry<ActorId, String> entry : aliases.entrySet()) {
 			List<ActorId> holders = system.getActorsFromAlias(entry.getValue());
-			if (!holders.isEmpty()) {
-				int n = next.merge(entry.getValue(), 1, Integer::sum)-1;
-				((InternalActorCell)entry.getKey()).setRedirect(holders.get(n % holders.size()));
-			}
+			if (!holders.isEmpty())
+				((InternalActorCell)entry.getKey()).setRedirect(holders.get(ThreadLocalRandom.current().nextInt(holders.size())));
 		}
 		system.broadcast(ActorMessage.create(null, STOP, system.SYSTEM_ID(), null), oldPods);
 	}
