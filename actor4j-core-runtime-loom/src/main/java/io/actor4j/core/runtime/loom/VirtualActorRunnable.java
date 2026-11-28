@@ -34,17 +34,19 @@ public abstract class VirtualActorRunnable implements Runnable, ActorExecutionUn
 	protected final InternalActorSystem system;
 	protected final InternalActorCell cell;
 
-	protected final Runnable onTermination;
 	protected final AtomicBoolean terminated;
 
 	protected volatile Thread thread;
+
+	// chosen by the pool on registration (round robin)
+	protected final VirtualActorRunnableMetrics metrics;
 	
-	public VirtualActorRunnable(InternalActorSystem system, InternalActorCell cell, Runnable onTermination) {
+	public VirtualActorRunnable(InternalActorSystem system, InternalActorCell cell, VirtualActorRunnableMetrics metrics) {
 		super();
 
 		this.system = system;
 		this.cell = cell;
-		this.onTermination = onTermination;
+		this.metrics = metrics;
 
 		faultToleranceId = UUID.randomUUID();
 		terminated = new AtomicBoolean(false);
@@ -78,7 +80,7 @@ public abstract class VirtualActorRunnable implements Runnable, ActorExecutionUn
 	public abstract void newMessage(Thread t);
 	
 	protected VirtualActorRunnableMetrics getMetrics() {
-		return ((InternalVirtualActorExecutorService)system.getExecutorService()).getVirtualActorRunnablePool().getMetrics();
+		return metrics;
 	}
 	
 	public void metrics() {
@@ -126,13 +128,7 @@ public abstract class VirtualActorRunnable implements Runnable, ActorExecutionUn
 		FaultTolerance.runAndCatchThrowable(system.getExecutorService().getFaultToleranceManager(), new FaultToleranceMethod() {
 			@Override
 			public void run(Object faultToleranceId) {
-				try {
-					onRun();
-				}
-				finally {
-					if (onTermination!=null)
-						onTermination.run();
-				}
+				onRun();
 			}
 			
 			@Override

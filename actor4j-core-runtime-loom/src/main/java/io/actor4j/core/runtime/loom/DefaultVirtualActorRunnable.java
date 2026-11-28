@@ -34,8 +34,8 @@ public class DefaultVirtualActorRunnable extends VirtualActorRunnable {
 	protected int hasNextOuter;
 	protected int totalProcessed;
 	
-	public DefaultVirtualActorRunnable(InternalActorSystem system, InternalActorCell cell, Runnable onTermination) {
-		super(system, cell, onTermination);
+	public DefaultVirtualActorRunnable(InternalActorSystem system, InternalActorCell cell, VirtualActorRunnableMetrics metrics) {
+		super(system, cell, metrics);
 
 		directiveQueue = system.getMessageQueueFactory().createMpscLinkedUnpaddedQueue();
 		outerQueue = system.getMessageQueueFactory().createMpscLinkedUnpaddedQueue();

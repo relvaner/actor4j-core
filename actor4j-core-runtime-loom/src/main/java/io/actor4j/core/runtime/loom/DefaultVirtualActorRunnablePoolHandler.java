@@ -24,7 +24,7 @@ public class DefaultVirtualActorRunnablePoolHandler extends VirtualActorRunnable
 	}
 
 	@Override
-	public VirtualActorRunnable createVirtualActorRunnable(InternalActorSystem system, InternalActorCell cell, Runnable onTermination) {
-		return new DefaultVirtualActorRunnable(system, cell, onTermination);
+	public VirtualActorRunnable createVirtualActorRunnable(InternalActorSystem system, InternalActorCell cell, VirtualActorRunnableMetrics metrics) {
+		return new DefaultVirtualActorRunnable(system, cell, metrics);
 	}
 }

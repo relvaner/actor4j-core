@@ -22,21 +22,15 @@ import java.util.concurrent.atomic.LongAdder;
 
 public final class VirtualActorRunnableMetrics {
 	protected final LongAdder counter;
-//	protected final AtomicBoolean load;
 	
 	protected final AtomicInteger processingTimeSampleCount;
 	protected final Queue<Long> processingTimeSamples;
 
 	protected final AtomicInteger cellsProcessingTimeSampleCount;
 	
-	static {
-		
-	}
-
 	public VirtualActorRunnableMetrics() {
 		super();
 
-//		load = new AtomicBoolean(false);
 		counter = new LongAdder();
 		
 		processingTimeSampleCount = new AtomicInteger(0);

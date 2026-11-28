@@ -96,10 +96,10 @@ public abstract class VirtualActorRunnablePoolHandler implements ActorExecutionU
 		return virtualActorRunnables;
 	}
 	
-	public abstract VirtualActorRunnable createVirtualActorRunnable(InternalActorSystem system, InternalActorCell cell, Runnable onTermination);
+	public abstract VirtualActorRunnable createVirtualActorRunnable(InternalActorSystem system, InternalActorCell cell, VirtualActorRunnableMetrics metrics);
 	
-	public VirtualActorRunnable registerCell(InternalActorCell cell, Runnable onTermination) {
-		VirtualActorRunnable result = createVirtualActorRunnable(system, cell, onTermination);
+	public VirtualActorRunnable registerCell(InternalActorCell cell, VirtualActorRunnableMetrics metrics) {
+		VirtualActorRunnable result = createVirtualActorRunnable(system, cell, metrics);
 		virtualActorRunnables.add(result);
 		((VirtualInternalActorCell)cell).setVirtualRunnable(result);
 		

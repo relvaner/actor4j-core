@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -45,7 +46,9 @@ public class VirtualActorRunnablePool implements ActorExecutionUnitPool<VirtualA
 	
 	protected final AtomicBoolean started;
 	
-	protected final int parallelism;
+	// number of metrics in metricsList: the runnables get them round robin on registration
+	protected final int metricsSlots;
+	protected final AtomicInteger nextMetricsSlot = new AtomicInteger();
 
 	public VirtualActorRunnablePool(InternalActorRuntimeSystem system, VirtualActorRunnablePoolHandlerFactory factory, boolean onlyResourceActors) {
 		super();
@@ -56,8 +59,8 @@ public class VirtualActorRunnablePool implements ActorExecutionUnitPool<VirtualA
 		virtualThreads = new ConcurrentHashMap<>();
 		started = new AtomicBoolean(false);
 		
-		parallelism = (Runtime.getRuntime().availableProcessors()+1) & ~1; // ensures parallelism is a power of 2
-		for (int i=0; i<parallelism; i++)
+		metricsSlots = Runtime.getRuntime().availableProcessors();
+		for (int i=0; i<metricsSlots; i++)
 			metricsList.add(new VirtualActorRunnableMetrics());
 		
 		Function<InternalActorCell, Boolean> registerCells = (cell) -> {
@@ -78,13 +81,6 @@ public class VirtualActorRunnablePool implements ActorExecutionUnitPool<VirtualA
 		started.set(true);
 		for (Thread t : virtualThreads.values())
 			t.start();
-	}
-	
-	public VirtualActorRunnableMetrics getMetrics() {
-//		int index = ThreadLocalRandom.current().nextInt(metricsList.size());
-//		int index = (int) (Thread.currentThread().threadId() % parallelism);
-		int index = (int) (Thread.currentThread().threadId() & (parallelism-1)); // parallelism must be a power of 2
-		return metricsList.get(index);
 	}
 	
 	@Override
@@ -153,7 +149,9 @@ public class VirtualActorRunnablePool implements ActorExecutionUnitPool<VirtualA
 	}
 
 	public void registerCell(InternalActorCell cell) {
-		VirtualActorRunnable virtualActorRunnable = virtualActorRunnablePoolHandler.registerCell(cell, null);
+		// round robin over the metrics, independent of the thread ids of the JVM (floorMod: also after an overflow)
+		VirtualActorRunnableMetrics metrics = metricsList.get(Math.floorMod(nextMetricsSlot.getAndIncrement(), metricsSlots));
+		VirtualActorRunnable virtualActorRunnable = virtualActorRunnablePoolHandler.registerCell(cell, metrics);
 		Thread t = Thread.ofVirtual().name(actorLabel(cell.getActor())).unstarted(virtualActorRunnable);
 		virtualThreads.put(virtualActorRunnable.id(), t);
 		if (started.get())
