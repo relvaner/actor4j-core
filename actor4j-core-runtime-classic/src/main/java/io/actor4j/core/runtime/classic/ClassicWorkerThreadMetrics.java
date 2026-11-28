@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2015-2025, David A. Bauer. All rights reserved.
+ * Copyright (c) 2015-2026, David A. Bauer. All rights reserved.
  * 
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -18,29 +18,43 @@ package io.actor4j.core.runtime.classic;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.LongAdder;
+import java.util.concurrent.atomic.AtomicLongArray;
 
-public final class ActorRunnableMetrics {
+public final class ClassicWorkerThreadMetrics {
 	protected final long threadId;
 	
-	protected final LongAdder counter;
-//	protected final AtomicBoolean load;
+	/*
+	 * Message counter of the worker, padded against false sharing (like in ActorThread): COUNTER_INDEX slots
+	 * (64 bytes) on each side of the counter. Only the own worker writes it (single writer, no CAS), other
+	 * threads only read it.
+	 */
+	private final AtomicLongArray counter;
+	protected static final int COUNTER_INDEX = 8;
+	protected static final int COUNTER_ARRAY_LENGTH = 2 * COUNTER_INDEX + 1;
 	
 	protected final AtomicInteger processingTimeSampleCount;
 	protected final Queue<Long> processingTimeSamples;
 
 	protected final AtomicInteger cellsProcessingTimeSampleCount;
 
-	public ActorRunnableMetrics(long threadId) {
+	public ClassicWorkerThreadMetrics(long threadId) {
 		super();
 		this.threadId = threadId;
-		
-//		load = new AtomicBoolean(false);
-		counter = new LongAdder();
+
+		counter = new AtomicLongArray(COUNTER_ARRAY_LENGTH);
 		
 		processingTimeSampleCount = new AtomicInteger(0);
 		processingTimeSamples = new ConcurrentLinkedQueue<>();
 		
 		cellsProcessingTimeSampleCount = new AtomicInteger(0);
+	}
+
+	// only from the own worker
+	public void count(int processed) {
+		counter.setOpaque(COUNTER_INDEX, counter.getPlain(COUNTER_INDEX) + processed);
+	}
+
+	public long getCount() {
+		return counter.getOpaque(COUNTER_INDEX);
 	}
 }

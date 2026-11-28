@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2015-2025, David A. Bauer. All rights reserved.
+ * Copyright (c) 2015-2026, David A. Bauer. All rights reserved.
  * 
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -65,12 +65,12 @@ public abstract class ActorRunnable implements Runnable, ActorExecutionUnit {
 	
 	public abstract int onRunForMetrics(ClassicInternalActorCell cell);
 	
-	protected ActorRunnableMetrics getMetrics() {
-		return ((ClassicInternalActorExecutorService)system.getExecutorService()).getRunnablePool().getMetrics();
+	protected ClassicWorkerThreadMetrics getMetrics() {
+		return ((ClassicInternalActorExecutorService)system.getExecutorService()).getRunnablePool().getWorkerThreadMetrics();
 	}
 	
 	public void metrics(ClassicInternalActorCell cell) {
-		ActorRunnableMetrics metrics = getMetrics();
+		ClassicWorkerThreadMetrics metrics = getMetrics();
 		int totalProcessed = 0;
 		
 		if (system.getConfig().processingTimeEnabled().get() || system.getConfig().trackProcessingTimePerActor().get()) {

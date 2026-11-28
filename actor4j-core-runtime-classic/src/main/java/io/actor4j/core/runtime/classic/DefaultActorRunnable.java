@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2015-2022, David A. Bauer. All rights reserved.
+ * Copyright (c) 2015-2026, David A. Bauer. All rights reserved.
  * 
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -40,7 +40,7 @@ public class DefaultActorRunnable extends ActorRunnable {
 
 		int totalProcessed = hasNextDirective + hasNextOuter;
 		if (totalProcessed>0  && system.getConfig().counterEnabled().get())
-			getMetrics().counter.add(totalProcessed);
+			getMetrics().count(totalProcessed);
 		
 		return totalProcessed;
 	}

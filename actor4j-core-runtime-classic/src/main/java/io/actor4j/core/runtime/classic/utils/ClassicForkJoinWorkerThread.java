@@ -23,6 +23,7 @@ import java.util.function.LongConsumer;
 
 import io.actor4j.core.runtime.ActorThreadAffinity;
 import io.actor4j.core.runtime.ActorThreadAffinityWarnings;
+import io.actor4j.core.runtime.classic.ClassicWorkerThreadMetrics;
 
 public class ClassicForkJoinWorkerThread extends ForkJoinWorkerThread {
 	/**
@@ -57,6 +58,8 @@ public class ClassicForkJoinWorkerThread extends ForkJoinWorkerThread {
 		}
 	}
 
+	// the metrics of this worker, written only by this worker (read by the pool)
+	protected final ClassicWorkerThreadMetrics metrics;
 	protected final LongConsumer terminated;
 	protected final ActorThreadAffinity affinity;
 	protected final Slots slots;
@@ -73,11 +76,16 @@ public class ClassicForkJoinWorkerThread extends ForkJoinWorkerThread {
 	public ClassicForkJoinWorkerThread(ForkJoinPool pool, LongConsumer terminated, ActorThreadAffinity affinity, Slots slots, int poolSize) {
 		super(pool);
 
+		this.metrics = new ClassicWorkerThreadMetrics(threadId());
 		this.terminated = terminated;
 
 		this.affinity = affinity!=null ? affinity : ActorThreadAffinity.NONE;
 		this.slots = slots;
 		this.poolSize = Math.max(1, poolSize);
+	}
+
+	public ClassicWorkerThreadMetrics getMetrics() {
+		return metrics;
 	}
 
 	// pinned by the worker itself, compensating workers share the CPUs (slot modulo the size of the pool)
