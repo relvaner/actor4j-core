@@ -17,7 +17,6 @@ package io.actor4j.core.runtime.classic;
 
 import java.util.Queue;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import io.actor4j.core.messages.ActorMessage;
 import io.actor4j.core.runtime.InternalActorCell;
@@ -138,13 +137,6 @@ public abstract class ActorRunnable implements Runnable, ActorExecutionUnit {
 	public long getCount() {
 		// Not used!
 		return 0;
-	}
-	
-	@Deprecated
-	@Override
-	public AtomicBoolean getLoad() {
-		// Not used!
-		return null;
 	}
 	
 	@Deprecated

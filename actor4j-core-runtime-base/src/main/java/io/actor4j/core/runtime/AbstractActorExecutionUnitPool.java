@@ -44,14 +44,6 @@ public abstract class AbstractActorExecutionUnitPool<U extends ActorExecutionUni
 	}
 	
 	@Override
-	public List<Boolean> getExecutionUnitLoads() {
-		List<Boolean> list = new ArrayList<>();
-		for (U u : executionUnitList)
-			list.add(u.getLoad().get());
-		return list;
-	}
-	
-	@Override
 	public long getCount() {
 		long sum = 0;
 		for (U u : executionUnitList)

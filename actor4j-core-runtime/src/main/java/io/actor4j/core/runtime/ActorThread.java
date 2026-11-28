@@ -21,7 +21,6 @@ import static io.actor4j.core.logging.ActorLogger.systemLogger;
 import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLongArray;
 
@@ -40,8 +39,6 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 	protected int affinityIndex;
 	protected int affinityThreads = 1;
 
-	protected final AtomicBoolean threadLoad;
-	
 	protected final AtomicInteger threadProcessingTimeSampleCount;
 	protected final Queue<Long> threadProcessingTimeSamples;
 	
@@ -68,7 +65,6 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 		this.system = system;
 		faultToleranceId = UUID.randomUUID();
 		
-		threadLoad = new AtomicBoolean(false);
 		counter = new AtomicLongArray(COUNTER_ARRAY_LENGTH);
 		
 		threadProcessingTimeSampleCount = new AtomicInteger(0);
@@ -235,11 +231,6 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 
 	public long getCount() {
 		return counter.getOpaque(COUNTER_INDEX);
-	}
-	
-	@Override
-	public AtomicBoolean getLoad() {
-		return threadLoad;
 	}
 	
 	@Override

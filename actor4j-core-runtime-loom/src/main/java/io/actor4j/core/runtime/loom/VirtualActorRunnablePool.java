@@ -184,11 +184,6 @@ public class VirtualActorRunnablePool implements ActorExecutionUnitPool<VirtualA
 	}
 
 	@Override
-	public List<Boolean> getExecutionUnitLoads() {
-		return List.of();
-	}
-	
-	@Override
 	public List<ProcessingTimeStatistics> getProcessingTimeStatistics() {
 		return getProcessingTimeStatistics(-1);
 	}

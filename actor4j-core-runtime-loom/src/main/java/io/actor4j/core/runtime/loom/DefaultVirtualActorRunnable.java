@@ -16,7 +16,6 @@
 package io.actor4j.core.runtime.loom;
 
 import java.util.Queue;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 
@@ -115,13 +114,6 @@ public class DefaultVirtualActorRunnable extends VirtualActorRunnable {
 	public long getCount() {
 		// Not used!
 		return 0;
-	}
-
-	@Deprecated
-	@Override
-	public AtomicBoolean getLoad() {
-		// Not used!
-		return null;
 	}
 
 	@Deprecated

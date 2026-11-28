@@ -106,7 +106,6 @@ public abstract class DefaultActorThread extends ActorThread {
 		int hasNextOuter;
 		int hasNextInner;
 		int spins = 0;
-//		int loads = 0;
 		int processed;
 		long startTime;
 		long iterationStart;
@@ -159,10 +158,6 @@ public abstract class DefaultActorThread extends ActorThread {
 					busyNanos += System.nanoTime()-busySince;
 					busySince = 0;
 				}
-//				if (spins>highLoad) {
-//					loads = 0;
-//					threadLoad.set(false);
-//				}
 				spins++;
 				if (spins>maxSpins) {
 					spins = 0;
@@ -198,10 +193,6 @@ public abstract class DefaultActorThread extends ActorThread {
 				stopLoopMetrics(startTime, processed);
 				if (busySince==0)
 					busySince = iterationStart;
-//				if (loads>highLoad)
-//					threadLoad.set(true);
-//				else
-//					loads++;
 			}
 		}		
 	}

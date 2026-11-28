@@ -26,7 +26,6 @@ public interface ActorExecutionUnitPool<U extends ActorExecutionUnit> {
 	public List<U> getExecutionUnitList();
 	public ActorExecutionUnitPoolHandler<U> getExecutionUnitPoolHandler();
 	
-	public List<Boolean> getExecutionUnitLoads();
 	public long getCount();
 	public List<Long> getCounts();
 	

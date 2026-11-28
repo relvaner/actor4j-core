@@ -16,7 +16,6 @@
 package io.actor4j.core.runtime;
 
 import java.util.Queue;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.actor4j.core.runtime.utils.ProcessingTimeStatistics;
@@ -29,7 +28,6 @@ public interface ActorExecutionUnit extends Runnable {
 	}
 	
 	public long getCount();
-	public AtomicBoolean getLoad();
 	
 	public Queue<Long> getProcessingTimeSamples();
 	public AtomicInteger getProcessingTimeSampleCount();
