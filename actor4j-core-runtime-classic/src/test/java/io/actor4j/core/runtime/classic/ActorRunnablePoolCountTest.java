@@ -58,7 +58,7 @@ public class ActorRunnablePoolCountTest {
 
 		assertTrue(received.await(5, TimeUnit.SECONDS));
 
-		ActorRunnablePool pool = ((ClassicInternalActorExecutorService)((InternalActorSystem)system).getExecutorService()).getRunnablePool();
+		ActorWorkerPool pool = ((ClassicInternalActorExecutorService)((InternalActorSystem)system).getExecutorService()).getWorkerPool();
 		// the count is written after the messages of a cell: wait until it is complete
 		long deadline = System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
 		while (pool.getCount()<actors*messages && System.nanoTime()<deadline)

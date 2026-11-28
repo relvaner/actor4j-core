@@ -28,13 +28,13 @@ import io.actor4j.core.runtime.DefaultActorExecutorService;
 import io.actor4j.core.runtime.DefaultInternalActorRuntimeSystem;
 import io.actor4j.core.runtime.InternalActorCell;
 import io.actor4j.core.runtime.InternalActorRuntimeSystem;
-import io.actor4j.core.runtime.classic.ActorRunnablePool;
+import io.actor4j.core.runtime.classic.ActorWorkerPool;
 import io.actor4j.core.runtime.classic.ClassicActorCell;
 import io.actor4j.core.runtime.classic.ClassicInternalActorExecutorService;
 
 // thread pool of the default runtime as main pool, runnable pool of the classic runtime for pooled actors
 public class HybridActorExecutorService extends DefaultActorExecutorService implements ClassicInternalActorExecutorService {
-	protected /*quasi final*/ ActorRunnablePool classicRunnablePool;
+	protected /*quasi final*/ ActorWorkerPool classicWorkerPool;
 
 	public HybridActorExecutorService(InternalActorRuntimeSystem system) {
 		super(system);
@@ -78,33 +78,33 @@ public class HybridActorExecutorService extends DefaultActorExecutorService impl
 	
 	@Override
 	public ActorExecutionUnitPool<ActorThread> createExecutionUnitPool() {
-		classicRunnablePool = new ActorRunnablePool(system, pooledThreads(), pooledThreadAffinity());
+		classicWorkerPool = new ActorWorkerPool(system, pooledThreads(), pooledThreadAffinity());
 		
 		return new ActorThreadPool((DefaultInternalActorRuntimeSystem)system, threadBoundThreads());
 	}
 	
 	@Override
-	public ActorRunnablePool getRunnablePool() {
-		return classicRunnablePool;
+	public ActorWorkerPool getWorkerPool() {
+		return classicWorkerPool;
 	}
 
 	@Override
 	public void shutdownExecutionUnitPool(Runnable onTermination, boolean await) {
-		if (classicRunnablePool!=null)
-			classicRunnablePool.shutdown(null, await);
+		if (classicWorkerPool!=null)
+			classicWorkerPool.shutdown(null, await);
 		super.shutdownExecutionUnitPool(onTermination, await);
 	}
 
 	@Override
 	public long getCount() {
-		return super.getCount() + (classicRunnablePool!=null ? classicRunnablePool.getCount() : 0);
+		return super.getCount() + (classicWorkerPool!=null ? classicWorkerPool.getCount() : 0);
 	}
 
 	@Override
 	public List<Long> getCounts() {
 		List<Long> result = new ArrayList<>(super.getCounts());
-		if (classicRunnablePool!=null)
-			result.addAll(classicRunnablePool.getCounts());
+		if (classicWorkerPool!=null)
+			result.addAll(classicWorkerPool.getCounts());
 		return result;
 	}
 }

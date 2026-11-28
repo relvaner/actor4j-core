@@ -192,7 +192,7 @@ public class ClassicDefaultActorMessageDispatcher extends BaseActorMessageDispat
 	
 	protected void dispatch(ClassicInternalActorCell cell) {
 		if (cell.acquireAsScheduled()) {
-			((ClassicInternalActorExecutorService)system.getExecutorService()).getRunnablePool().submit(cell);
+			((ClassicInternalActorExecutorService)system.getExecutorService()).getWorkerPool().submit(cell);
 		}
 	}
 	

@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLongArray;
 
-public final class ClassicWorkerThreadMetrics {
+public final class ActorWorkerMetrics {
 	protected final long threadId;
 	
 	/*
@@ -37,7 +37,7 @@ public final class ClassicWorkerThreadMetrics {
 
 	protected final AtomicInteger cellsProcessingTimeSampleCount;
 
-	public ClassicWorkerThreadMetrics(long threadId) {
+	public ActorWorkerMetrics(long threadId) {
 		super();
 		this.threadId = threadId;
 

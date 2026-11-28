@@ -65,12 +65,12 @@ public abstract class ActorRunnable implements Runnable, ActorExecutionUnit {
 	
 	public abstract int onRunForMetrics(ClassicInternalActorCell cell);
 	
-	protected ClassicWorkerThreadMetrics getMetrics() {
-		return ((ClassicInternalActorExecutorService)system.getExecutorService()).getRunnablePool().getWorkerThreadMetrics();
+	protected ActorWorkerMetrics getMetrics() {
+		return ((ClassicInternalActorExecutorService)system.getExecutorService()).getWorkerPool().currentWorkerMetrics();
 	}
 	
 	public void metrics(ClassicInternalActorCell cell) {
-		ClassicWorkerThreadMetrics metrics = getMetrics();
+		ActorWorkerMetrics metrics = getMetrics();
 		int totalProcessed = 0;
 		
 		if (system.getConfig().processingTimeEnabled().get() || system.getConfig().trackProcessingTimePerActor().get()) {

@@ -46,11 +46,11 @@ public class ClassicDefaultActorExecutorService extends ActorExecutorServiceImpl
 	
 	@Override
 	public ActorExecutionUnitPool<ActorRunnable> createExecutionUnitPool() {
-		return new ActorRunnablePool(system);
+		return new ActorWorkerPool(system);
 	}
 	
 	@Override
-	public ActorRunnablePool getRunnablePool() {
-		return (ActorRunnablePool)executionUnitPool;
+	public ActorWorkerPool getWorkerPool() {
+		return (ActorWorkerPool)executionUnitPool;
 	}
 }

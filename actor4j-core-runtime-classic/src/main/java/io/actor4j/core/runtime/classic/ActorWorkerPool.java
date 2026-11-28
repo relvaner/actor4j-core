@@ -40,26 +40,26 @@ import io.actor4j.core.runtime.utils.ProcessingTimeStatistics;
 
 import static io.actor4j.core.logging.ActorLogger.*;
 
-public class ActorRunnablePool extends AbstractActorExecutionUnitPool<ActorRunnable> {
+public class ActorWorkerPool extends AbstractActorExecutionUnitPool<ActorRunnable> {
 	protected final ExecutorService executorService;
 
 	protected final ActorRunnable actorRunnable;
-	protected final ConcurrentHashMap<Long, ClassicWorkerThreadMetrics> metricsMap; // threadId -> ActorRunnableMetrics
+	protected final ConcurrentHashMap<Long, ActorWorkerMetrics> metricsMap; // threadId -> ActorWorkerMetrics
 	// messages of the terminated workers (removed from metricsMap), so that getCount() does not drop
 	protected final LongAdder terminatedCount;
 	
-	public ActorRunnablePool(InternalActorRuntimeSystem system) {
+	public ActorWorkerPool(InternalActorRuntimeSystem system) {
 		this(system, system.getConfig().parallelism()*system.getConfig().parallelismFactor());
 	}
 	
 	// poolSize: e.g. a smaller pool next to the thread pool of the default runtime (hybrid runtime), the workers are
 	// pinned with threadAffinity (classic runtime), other pools pass their affinity with the next constructor
-	public ActorRunnablePool(InternalActorRuntimeSystem system, int poolSize) {
+	public ActorWorkerPool(InternalActorRuntimeSystem system, int poolSize) {
 		this(system, poolSize, system.getConfig().threadAffinity());
 	}
 
 	// affinity: pins the workers (classic runtime: threadAffinity, hybrid runtime: pooledThreadAffinity)
-	public ActorRunnablePool(InternalActorRuntimeSystem system, int poolSize, ActorThreadAffinity affinity) {
+	public ActorWorkerPool(InternalActorRuntimeSystem system, int poolSize, ActorThreadAffinity affinity) {
 		super(system, null);
 
 		metricsMap = new ConcurrentHashMap<>();
@@ -70,7 +70,7 @@ public class ActorRunnablePool extends AbstractActorExecutionUnitPool<ActorRunna
 			new ForkJoinWorkerThreadFactory() {
 				@Override
 				public ForkJoinWorkerThread newThread(ForkJoinPool pool) {
-					ClassicForkJoinWorkerThread thread = new ClassicForkJoinWorkerThread(pool, ActorRunnablePool.this::workerThreadTerminated, affinity, slots, poolSize);
+					ClassicForkJoinWorkerThread thread = new ClassicForkJoinWorkerThread(pool, ActorWorkerPool.this::workerTerminated, affinity, slots, poolSize);
 					// the metrics of the worker (created by the worker) for reading: added here, removed in terminated
 					metricsMap.put(thread.threadId(), thread.getMetrics());
 					return thread;
@@ -82,24 +82,24 @@ public class ActorRunnablePool extends AbstractActorExecutionUnitPool<ActorRunna
 	
 	// workers come and go (idle timeout, compensation): the metrics of a terminated worker are removed, its
 	// messages stay in getCount()
-	protected void workerThreadTerminated(long threadId) {
-		ClassicWorkerThreadMetrics metrics = metricsMap.remove(threadId);
+	protected void workerTerminated(long threadId) {
+		ActorWorkerMetrics metrics = metricsMap.remove(threadId);
 		if (metrics!=null)
 			terminatedCount.add(metrics.getCount());
 	}
 	
 	// the metrics of the current worker, without lookup (null: not called on a worker of the pool)
-	public ClassicWorkerThreadMetrics getWorkerThreadMetrics() {
+	public ActorWorkerMetrics currentWorkerMetrics() {
 		if (Thread.currentThread() instanceof ClassicForkJoinWorkerThread t)
 			return t.getMetrics();
 		return null;
 	}
 	
-	public Collection<ClassicWorkerThreadMetrics> getAllMetrics() {
+	public Collection<ActorWorkerMetrics> getAllMetrics() {
 		return metricsMap.values();
 	}
 	
-	public List<ClassicWorkerThreadMetrics> getAllMetricsSorted() {
+	public List<ActorWorkerMetrics> getAllMetricsSorted() {
 		return metricsMap.entrySet()
 			.stream()
 			.sorted(Map.Entry.comparingByKey())
@@ -167,7 +167,7 @@ public class ActorRunnablePool extends AbstractActorExecutionUnitPool<ActorRunna
 	@Override
 	public long getCount() {
 		long sum = terminatedCount.sum();
-		for (ClassicWorkerThreadMetrics metrics : getAllMetrics())
+		for (ActorWorkerMetrics metrics : getAllMetrics())
 			sum += metrics.getCount();
 		
 		return sum;
@@ -176,7 +176,7 @@ public class ActorRunnablePool extends AbstractActorExecutionUnitPool<ActorRunna
 	@Override
 	public List<Long> getCounts() {
 		List<Long> list = new ArrayList<>();
-		for (ClassicWorkerThreadMetrics metrics : getAllMetricsSorted())
+		for (ActorWorkerMetrics metrics : getAllMetricsSorted())
 			list.add(metrics.getCount());
 		return list;
 	}
@@ -189,7 +189,7 @@ public class ActorRunnablePool extends AbstractActorExecutionUnitPool<ActorRunna
 	@Override
 	public List<ProcessingTimeStatistics> getProcessingTimeStatistics(double zScoreThreshold) {
 		List<ProcessingTimeStatistics> list = new ArrayList<>();
-		for (ClassicWorkerThreadMetrics metrics : getAllMetrics()) {
+		for (ActorWorkerMetrics metrics : getAllMetrics()) {
 			ProcessingTimeStatistics result = ProcessingTimeStatistics.of(metrics.processingTimeSamples, zScoreThreshold);
 			metrics.processingTimeSampleCount.set(0);
 			list.add(result);
@@ -200,7 +200,7 @@ public class ActorRunnablePool extends AbstractActorExecutionUnitPool<ActorRunna
 	@Override
 	public List<Double> getMeanProcessingTime() {
 		List<Double> list = new ArrayList<>();
-		for (ClassicWorkerThreadMetrics metrics : getAllMetrics()) {
+		for (ActorWorkerMetrics metrics : getAllMetrics()) {
 			double result = ProcessingTimeStatistics.calculateMean(metrics.processingTimeSamples);
 			metrics.processingTimeSampleCount.set(0);
 			list.add(result);
@@ -211,7 +211,7 @@ public class ActorRunnablePool extends AbstractActorExecutionUnitPool<ActorRunna
 	@Override
 	public List<Double> getMedianProcessingTime() {
 		List<Double> list = new ArrayList<>();
-		for (ClassicWorkerThreadMetrics metrics : getAllMetrics()) {
+		for (ActorWorkerMetrics metrics : getAllMetrics()) {
 			double result = ProcessingTimeStatistics.calculateMedian(metrics.processingTimeSamples);
 			metrics.processingTimeSamples.clear();
 			metrics.processingTimeSampleCount.set(0);
