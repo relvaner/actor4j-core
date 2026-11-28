@@ -30,7 +30,7 @@ import io.actor4j.core.id.ActorId;
 import io.actor4j.core.messages.ActorMessage;
 import io.actor4j.core.runtime.InternalActorSystem;
 
-public class ActorRunnablePoolCountTest {
+public class ActorWorkerPoolCountTest {
 	@Test(timeout=10000)
 	public void test_count() throws InterruptedException {
 		final int actors = 4;

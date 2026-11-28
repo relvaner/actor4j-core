@@ -60,7 +60,7 @@ public class ClassicDefaultActorSystemImpl extends ActorSystemImpl {
 	
 	/*
 	public List<Integer> getWorkerOuterQueueSizes() {
-		return ((ClassicInternalActorExecutorService)executorService).getActorRunnablePool().getWorkerOuterQueueSizes();
+		return ((ClassicInternalActorExecutorService)executorService).getWorkerPool().getWorkerOuterQueueSizes();
 	}
 	*/
 }
