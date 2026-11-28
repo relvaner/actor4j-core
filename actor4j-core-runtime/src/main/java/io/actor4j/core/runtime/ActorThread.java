@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2015-2019, David A. Bauer. All rights reserved.
+ * Copyright (c) 2015-2026, David A. Bauer. All rights reserved.
  * 
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -23,7 +23,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicLongArray;
 
 import io.actor4j.core.messages.ActorMessage;
 import io.actor4j.core.runtime.fault.tolerance.FaultTolerance;
@@ -39,14 +39,28 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 	// position in the thread pool for ActorThreadAffinity (set by ActorThreadPool before start)
 	protected int affinityIndex;
 	protected int affinityThreads = 1;
-	
-	protected final AtomicLong counter;
+
 	protected final AtomicBoolean threadLoad;
 	
 	protected final AtomicInteger threadProcessingTimeSampleCount;
 	protected final Queue<Long> threadProcessingTimeSamples;
 	
 	protected final AtomicInteger cellsProcessingTimeSampleCount;
+	
+	/**
+	 * Per-thread message counter, padded against false sharing.
+	 *
+	 * The array keeps COUNTER_INDEX slots (64 bytes) on each side of the counter, which
+	 * are never written. Whatever the object's alignment, the cache line holding the
+	 * counter can only contain bytes of this array.
+	 *
+	 * Accessed with opaque/plain semantics: only the owning thread writes, readers just
+	 * need an eventually visible value, no ordering.
+	 */
+	protected final AtomicLongArray counter;
+	
+	protected static final int COUNTER_INDEX = 8;
+	protected static final int COUNTER_ARRAY_LENGTH = 2 * COUNTER_INDEX + 1;
 
 	public ActorThread(ThreadGroup group, String name, InternalActorSystem system) {
 		super(group, name);
@@ -55,7 +69,7 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 		faultToleranceId = UUID.randomUUID();
 		
 		threadLoad = new AtomicBoolean(false);
-		counter = new AtomicLong(0);
+		counter = new AtomicLongArray(COUNTER_ARRAY_LENGTH);
 		
 		threadProcessingTimeSampleCount = new AtomicInteger(0);
 		threadProcessingTimeSamples = new ConcurrentLinkedQueue<>();
@@ -128,7 +142,7 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 					faultToleranceMethod(message, cell);
 			}
 			if (system.getConfig().counterEnabled().get())
-				counter.setOpaque(counter.getPlain() + 1);
+				counter.setOpaque(COUNTER_INDEX, counter.getPlain(COUNTER_INDEX) + 1);
 			
 			result = true;
 		} 
@@ -220,7 +234,7 @@ public abstract class ActorThread extends Thread implements ActorExecutionUnit {
 	}
 
 	public long getCount() {
-		return counter.getOpaque();
+		return counter.getOpaque(COUNTER_INDEX);
 	}
 	
 	@Override
