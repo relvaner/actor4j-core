@@ -27,6 +27,7 @@ import java.util.concurrent.ForkJoinTask;
 import java.util.concurrent.ForkJoinWorkerThread;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.stream.Collectors;
 
 import io.actor4j.core.runtime.AbstractActorExecutionUnitPool;
@@ -44,6 +45,8 @@ public class ActorRunnablePool extends AbstractActorExecutionUnitPool<ActorRunna
 
 	protected final ActorRunnable actorRunnable;
 	protected final ConcurrentHashMap<Long, ActorRunnableMetrics> metricsMap; // threadId -> ActorRunnableMetrics
+	// messages of the terminated workers (removed from metricsMap), so that getCount() does not drop
+	protected final LongAdder terminatedCount;
 	
 	public ActorRunnablePool(InternalActorRuntimeSystem system) {
 		this(system, system.getConfig().parallelism()*system.getConfig().parallelismFactor());
@@ -60,17 +63,29 @@ public class ActorRunnablePool extends AbstractActorExecutionUnitPool<ActorRunna
 		super(system, null);
 
 		metricsMap = new ConcurrentHashMap<>();
+		terminatedCount = new LongAdder();
 
 		final ClassicForkJoinWorkerThread.Slots slots = new ClassicForkJoinWorkerThread.Slots();
 		executorService = new ClassicForkJoinPool(poolSize,
 			new ForkJoinWorkerThreadFactory() {
 				@Override
 				public ForkJoinWorkerThread newThread(ForkJoinPool pool) {
-					return new ClassicForkJoinWorkerThread(pool, metricsMap, affinity, slots, poolSize);
+					ClassicForkJoinWorkerThread thread = new ClassicForkJoinWorkerThread(pool, ActorRunnablePool.this::workerThreadTerminated, affinity, slots, poolSize);
+					// the metrics of the worker: created here, removed in terminated
+					metricsMap.put(thread.threadId(), new ActorRunnableMetrics(thread.threadId()));
+					return thread;
 				}
 			});
 		
 		actorRunnable = new DefaultActorRunnable(system);
+	}
+	
+	// workers come and go (idle timeout, compensation): the metrics of a terminated worker are removed, its
+	// messages stay in getCount()
+	protected void workerThreadTerminated(long threadId) {
+		ActorRunnableMetrics metrics = metricsMap.remove(threadId);
+		if (metrics!=null)
+			terminatedCount.add(metrics.counter.longValue());
 	}
 	
 	public ActorRunnableMetrics getMetrics() {
@@ -148,7 +163,7 @@ public class ActorRunnablePool extends AbstractActorExecutionUnitPool<ActorRunna
 	
 	@Override
 	public long getCount() {
-		long sum = 0;
+		long sum = terminatedCount.sum();
 		for (ActorRunnableMetrics metrics : getAllMetrics())
 			sum += metrics.counter.longValue();
 		

@@ -16,14 +16,13 @@
 package io.actor4j.core.runtime.classic.utils;
 
 import java.util.BitSet;
-import java.util.Map;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinWorkerThread;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongConsumer;
 
 import io.actor4j.core.runtime.ActorThreadAffinity;
 import io.actor4j.core.runtime.ActorThreadAffinityWarnings;
-import io.actor4j.core.runtime.classic.ActorRunnableMetrics;
 
 public class ClassicForkJoinWorkerThread extends ForkJoinWorkerThread {
 	/**
@@ -58,6 +57,7 @@ public class ClassicForkJoinWorkerThread extends ForkJoinWorkerThread {
 		}
 	}
 
+	protected final LongConsumer terminated;
 	protected final ActorThreadAffinity affinity;
 	protected final Slots slots;
 	protected final int poolSize;
@@ -65,18 +65,19 @@ public class ClassicForkJoinWorkerThread extends ForkJoinWorkerThread {
 	protected int slot = -1;
 	protected AutoCloseable pinning;
 
-	public ClassicForkJoinWorkerThread(ForkJoinPool pool, Map<Long, ActorRunnableMetrics> metricsMap) {
-		this(pool, metricsMap, ActorThreadAffinity.NONE, null, pool.getParallelism());
+	public ClassicForkJoinWorkerThread(ForkJoinPool pool) {
+		this(pool, null, ActorThreadAffinity.NONE, null, pool.getParallelism());
 	}
 
-	public ClassicForkJoinWorkerThread(ForkJoinPool pool, Map<Long, ActorRunnableMetrics> metricsMap, ActorThreadAffinity affinity, Slots slots, int poolSize) {
+	// terminated: called with the thread id when the worker terminates, e.g. to remove its metrics (null: nothing)
+	public ClassicForkJoinWorkerThread(ForkJoinPool pool, LongConsumer terminated, ActorThreadAffinity affinity, Slots slots, int poolSize) {
 		super(pool);
+
+		this.terminated = terminated;
 
 		this.affinity = affinity!=null ? affinity : ActorThreadAffinity.NONE;
 		this.slots = slots;
 		this.poolSize = Math.max(1, poolSize);
-
-		metricsMap.put(threadId(), new ActorRunnableMetrics(threadId()));
 	}
 
 	// pinned by the worker itself, compensating workers share the CPUs (slot modulo the size of the pool)
@@ -106,6 +107,8 @@ public class ClassicForkJoinWorkerThread extends ForkJoinWorkerThread {
 		finally {
 			if (slot>=0)
 				slots.release(slot);
+			if (terminated!=null)
+				terminated.accept(threadId());
 			super.onTermination(exception);
 		}
 	}
