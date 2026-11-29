@@ -15,8 +15,8 @@
  */
 package io.actor4j.core.runtime.embedded;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.LinkedList;
 import java.util.Queue;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -70,7 +70,7 @@ public class EmbeddedHostActorImpl {
 		this.router = new ActorEmbeddedRouter<>();
 		this.handlerRouter = new ActorEmbeddedRouter<>();
 		
-		messageQueue = new LinkedList<>(); /* unbounded */
+		messageQueue = new ArrayDeque<>(); /* unbounded */
 		this.messageQueueEnabled = messageQueueEnabled;
 		
 		fallbackHost = (embeddedActorCell, e) -> actorStrategyOnFailure.handle(embeddedActorCell, e);
