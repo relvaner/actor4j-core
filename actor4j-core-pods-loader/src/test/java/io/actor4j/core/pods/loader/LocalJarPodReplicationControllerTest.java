@@ -46,14 +46,14 @@ import io.actor4j.core.pods.PodConfiguration;
 import io.actor4j.core.runtime.InternalActorSystem;
 import io.actor4j.core.runtime.config.ActorRuntimeConfig;
 
-public class JarPodReplicationControllerTest {
+public class LocalJarPodReplicationControllerTest {
 	@ClassRule
 	public static final TemporaryFolder folder = new TemporaryFolder();
 
 	static Path v1, v2, other, privateConstructor, missingClass, failing, context, work;
 
 	protected ActorSystem system;
-	protected JarPodReplicationController controller;
+	protected LocalJarPodReplicationController controller;
 	protected ActorId client;
 	protected BlockingQueue<String> replies;
 
@@ -152,9 +152,9 @@ public class JarPodReplicationControllerTest {
 	public void before() {
 		system = DefaultActorRuntime.create();
 		((InternalActorSystem)system).setRuntimeConfig(ActorRuntimeConfig.builder()
-			.podReplicationControllerFactory(JarPodReplicationController.factory(work))
+			.podReplicationControllerFactory(LocalJarPodReplicationController.factory(work))
 			.build());
-		controller = (JarPodReplicationController)((InternalActorSystem)system).getPodReplicationController();
+		controller = (LocalJarPodReplicationController)((InternalActorSystem)system).getPodReplicationController();
 
 		replies = new LinkedBlockingQueue<>();
 		client = system.addActor(() -> new Actor() {
@@ -285,7 +285,7 @@ public class JarPodReplicationControllerTest {
 		// class not in the jar, class name missing, file missing: nothing deployed
 		system.deployPods(v1.toFile(), new PodConfiguration("greeting", "example.pod.Missing"));
 		system.deployPods(v1.toFile(), new PodConfiguration("lib", "example.lib.Library"));
-		system.deployPods(v1.toFile(), new PodConfiguration("app", JarPodReplicationControllerTest.class.getName()));
+		system.deployPods(v1.toFile(), new PodConfiguration("app", LocalJarPodReplicationControllerTest.class.getName()));
 		system.deployPods(new File(folder.getRoot(), "missing.jar"), new PodConfiguration("missing", POD_CLASS));
 
 		assertTrue(controller.getPodReplicationMap().isEmpty());

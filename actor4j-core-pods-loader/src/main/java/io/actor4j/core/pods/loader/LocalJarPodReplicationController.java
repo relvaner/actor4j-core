@@ -47,12 +47,12 @@ import io.actor4j.core.utils.ActorGroupSet;
  * Enabled via the runtime config:
  * <pre>{@code
  * ((InternalActorSystem)system).setRuntimeConfig(ActorRuntimeConfig.builder()
- *     .podReplicationControllerFactory(JarPodReplicationController.factory())
+ *     .podReplicationControllerFactory(LocalJarPodReplicationController.factory())
  *     .build());
  * system.deployPods(new File("pods/example.jar"), new PodConfiguration("example", "com.example.ExamplePod"));
  * }</pre>
  */
-public class JarPodReplicationController extends LocalPodReplicationController {
+public class LocalJarPodReplicationController extends LocalPodReplicationController {
 	public static final long CHECK_INTERVAL_MS = 50;
 
 	protected final ClassLoader parent;
@@ -63,8 +63,8 @@ public class JarPodReplicationController extends LocalPodReplicationController {
 	/** old jars, open until their pods have stopped */
 	protected final Set<PodJar> retired;
 
-	public JarPodReplicationController(InternalActorSystem system) {
-		this(system, JarPodReplicationController.class.getClassLoader(), PodClassLoader.DEFAULT_SHARED_PACKAGES, new PodWorkDirectory());
+	public LocalJarPodReplicationController(InternalActorSystem system) {
+		this(system, LocalJarPodReplicationController.class.getClassLoader(), PodClassLoader.DEFAULT_SHARED_PACKAGES, new PodWorkDirectory());
 	}
 
 	/**
@@ -72,7 +72,7 @@ public class JarPodReplicationController extends LocalPodReplicationController {
 	 * @param sharedPackages the packages always taken from the parent (see {@link PodClassLoader})
 	 * @param workDirectory where the copies of the jars are placed, left-overs of crashed processes are deleted here
 	 */
-	public JarPodReplicationController(InternalActorSystem system, ClassLoader parent, List<String> sharedPackages, PodWorkDirectory workDirectory) {
+	public LocalJarPodReplicationController(InternalActorSystem system, ClassLoader parent, List<String> sharedPackages, PodWorkDirectory workDirectory) {
 		super(system);
 		this.parent = parent;
 		this.sharedPackages = List.copyOf(sharedPackages);
@@ -84,12 +84,12 @@ public class JarPodReplicationController extends LocalPodReplicationController {
 	}
 
 	public static PodReplicationControllerFactory factory() {
-		return JarPodReplicationController::new;
+		return LocalJarPodReplicationController::new;
 	}
 
 	/** With another base of the work directory (default {@link PodWorkDirectory#DEFAULT_BASE}). */
 	public static PodReplicationControllerFactory factory(Path workDirectory) {
-		return system -> new JarPodReplicationController(system, JarPodReplicationController.class.getClassLoader(), PodClassLoader.DEFAULT_SHARED_PACKAGES, new PodWorkDirectory(workDirectory));
+		return system -> new LocalJarPodReplicationController(system, LocalJarPodReplicationController.class.getClassLoader(), PodClassLoader.DEFAULT_SHARED_PACKAGES, new PodWorkDirectory(workDirectory));
 	}
 
 	public PodWorkDirectory workDirectory() {
@@ -145,16 +145,17 @@ public class JarPodReplicationController extends LocalPodReplicationController {
 	}
 
 	/**
-	 * With a version number only a higher version (see {@link #isHigherVersion(PodConfiguration)}). The new version
+	 * With a version number only a higher version (see {@link #isHigherVersion(PodConfiguration)}), unless
+	 * allowDowngrade (e.g. a rollback to an older jar). The new version
 	 * is loaded first: if that fails, the old pods keep running. Otherwise the new pods are deployed,
 	 * the old ones stopped and their jar closed after they have stopped.
 	 */
 	@Override
-	public void updatePods(File jarFile, PodConfiguration podConfiguration) {
+	public void updatePods(File jarFile, PodConfiguration podConfiguration, boolean allowDowngrade) {
 		String domain = podConfiguration.domain();
 		lock.lock();
 		try {
-			if (!isHigherVersion(podConfiguration))
+			if (!isHigherVersion(podConfiguration, allowDowngrade))
 				return;
 			PodJar jar = open(jarFile, podConfiguration);
 			if (jar==null)

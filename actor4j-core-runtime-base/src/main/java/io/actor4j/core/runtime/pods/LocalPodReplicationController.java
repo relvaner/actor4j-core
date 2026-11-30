@@ -221,9 +221,14 @@ public class LocalPodReplicationController implements PodReplicationController {
 	
 	@Override
 	public void updatePods(File jarFile, PodConfiguration podConfiguration) {
+		updatePods(jarFile, podConfiguration, false);
+	}
+	
+	@Override
+	public void updatePods(File jarFile, PodConfiguration podConfiguration, boolean allowDowngrade) {
 		lock.lock();
 		try {
-			if (isHigherVersion(podConfiguration))
+			if (isHigherVersion(podConfiguration, allowDowngrade))
 				updatePods(podConfiguration.domain(), () -> deployPods(jarFile, podConfiguration));
 		}
 		finally {
@@ -233,9 +238,14 @@ public class LocalPodReplicationController implements PodReplicationController {
 
 	@Override
 	public void updatePods(String domain, PodFactory factory, PodConfiguration podConfiguration) {
+		updatePods(domain, factory, podConfiguration, false);
+	}
+	
+	@Override
+	public void updatePods(String domain, PodFactory factory, PodConfiguration podConfiguration, boolean allowDowngrade) {
 		lock.lock();
 		try {
-			if (isHigherVersion(podConfiguration))
+			if (isHigherVersion(podConfiguration, allowDowngrade))
 				updatePods(podConfiguration.domain(), () -> deployPods(factory, podConfiguration));
 		}
 		finally {
@@ -251,21 +261,38 @@ public class LocalPodReplicationController implements PodReplicationController {
 	 * <li>running pods with a version number: only with a higher version number</li>
 	 * </ul>
 	 */
+	/**
+	 * The check of the version number. With allowDowngrade a version that is not higher is accepted too (e.g. a
+	 * rollback to an older version), reported as a downgrade.
+	 */
+	protected boolean isHigherVersion(PodConfiguration podConfiguration, boolean allowDowngrade) {
+		String reason = versionNotHigher(podConfiguration);
+		if (reason==null)
+			return true;
+		if (allowDowngrade) {
+			systemLogger().log(WARN, String.format("[REPLICATION] Domain '%s' downgrade allowed (%s)", podConfiguration.domain(), reason));
+			return true;
+		}
+		systemLogger().log(WARN, String.format("[REPLICATION] Domain '%s' not updated: %s", podConfiguration.domain(), reason));
+		return false;
+	}
+	
 	protected boolean isHigherVersion(PodConfiguration podConfiguration) {
+		return isHigherVersion(podConfiguration, false);
+	}
+	
+	// why the version number is not higher than the running one, null: higher (or no versioning so far)
+	protected String versionNotHigher(PodConfiguration podConfiguration) {
 		PodReplicationTuple tuple = podReplicationMap.get(podConfiguration.domain());
 		String oldVersionNumber = tuple!=null ? tuple.podConfiguration().versionNumber() : null;
 		String newVersionNumber = podConfiguration.versionNumber();
 		if (oldVersionNumber==null)
-			return true;
-
-		if (newVersionNumber==null) {
-			systemLogger().log(WARN, String.format("[REPLICATION] Domain '%s' not updated: no version number (running: %s)", podConfiguration.domain(), oldVersionNumber));
-			return false;
-		}
-		boolean result = ActorVersionNumber.isHigher(newVersionNumber, oldVersionNumber);
-		if (!result)
-			systemLogger().log(WARN, String.format("[REPLICATION] Domain '%s' not updated: version %s not higher than %s", podConfiguration.domain(), newVersionNumber, oldVersionNumber));
-		return result;
+			return null;
+		if (newVersionNumber==null)
+			return "no version number (running: "+oldVersionNumber+")";
+		if (!ActorVersionNumber.isHigher(newVersionNumber, oldVersionNumber))
+			return "version "+newVersionNumber+" not higher than "+oldVersionNumber;
+		return null;
 	}
 
 	protected void updatePods(String domain, Procedure deployPods) {
@@ -365,7 +392,8 @@ public class LocalPodReplicationController implements PodReplicationController {
 	 * ones still process the messages already sent to them (STOP comes after them).
 	 * <p>
 	 * Messages that arrive late (a sender that resolved the alias before, but delivers only after the STOP) go to
-	 * another holder of the same alias (round robin): the new pods on an update, the old ones on a rollback. The
+	 * another holder of the same alias (chosen at random, like sendViaAlias): the new pods on an update, the old ones on
+	 * a rollback. The
 	 * redirect is set before the STOP, directives are not redirected (the STOP still reaches the old pod), and a
 	 * stopped cell forwards the messages queued behind its STOP to its redirect.
 	 * <p>
