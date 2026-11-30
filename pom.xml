@@ -131,6 +131,7 @@
 				<configuration>
 					<publishingServerId>central</publishingServerId>
 					<excludeArtifacts>
+						<artifact>actor4j-core-pods-loader</artifact>
 						<artifact>actor4j-core-tck</artifact>
 					</excludeArtifacts>
 				</configuration>

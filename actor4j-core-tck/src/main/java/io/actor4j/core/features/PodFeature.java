@@ -508,6 +508,12 @@ public class PodFeature {
 		// versioned so far, the new one without a version number: not updated
 		controller.updatePods(domain, factory, new PodConfiguration(domain, className, 1, 1));
 		assertEquals("1.10", controller.getPodReplicationMap().get(domain).podConfiguration().versionNumber());
+
+		// back to an older version (rollback): only with allowDowngrade
+		controller.updatePods(domain, factory, new PodConfiguration(domain, className, 1, 1, "1.9"), false);
+		assertEquals("1.10", controller.getPodReplicationMap().get(domain).podConfiguration().versionNumber());
+		controller.updatePods(domain, factory, new PodConfiguration(domain, className, 1, 1, "1.9"), true);
+		assertEquals("1.9", controller.getPodReplicationMap().get(domain).podConfiguration().versionNumber());
 	}
 	
 	@Test(timeout=5000)

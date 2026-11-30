@@ -36,16 +36,15 @@ public interface PodReplicationController {
 	
 	/**
 	 * Like {@link #updatePods(File, PodConfiguration)}, with allowDowngrade also to a version that is not higher
-	 * (e.g. a rollback to an older jar). Without an implementation of its own the version number is checked as usual.
+	 * (e.g. a rollback to an older jar).
 	 */
-	public default void updatePods(File jarFile, PodConfiguration podConfiguration, boolean allowDowngrade) {
-		updatePods(jarFile, podConfiguration);
-	}
-	
-	/** Like {@link #updatePods(String, PodFactory, PodConfiguration)}, with allowDowngrade also to a version that is not higher. */
-	public default void updatePods(String domain, PodFactory factory, PodConfiguration podConfiguration, boolean allowDowngrade) {
-		updatePods(domain, factory, podConfiguration);
-	}
+	public void updatePods(File jarFile, PodConfiguration podConfiguration, boolean allowDowngrade);
+
+	/**
+	 * Like {@link #updatePods(String, PodFactory, PodConfiguration)}, with allowDowngrade also to a version that is not
+	 * higher (e.g. a rollback to an older factory).
+	 */
+	public void updatePods(String domain, PodFactory factory, PodConfiguration podConfiguration, boolean allowDowngrade);
 	
 	public void increasePods(String domain, String shardId);
 	public void increasePods(String domain, String shardId, int instances);
