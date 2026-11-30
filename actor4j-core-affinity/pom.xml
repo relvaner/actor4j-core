@@ -11,7 +11,7 @@
 	<packaging>jar</packaging>
 
 	<name>${project.groupId}:${project.artifactId}</name>
-	<description>Actor4j is an actor-oriented Java framework.</description>
+	<description>Actor4j is an actor-oriented Java framework. Thread affinity for actor4j (requires Java 25, --enable-native-access=ALL-UNNAMED).</description>
 	<url>https://github.com/relvaner/actor4j-core</url>
 	<inceptionYear>2015</inceptionYear>
 
